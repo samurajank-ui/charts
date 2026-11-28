@@ -740,6 +740,11 @@ def main():
                     l["zrodlo"] = z["nazwa"]
                     l["cykl"] = wynik["cykl"]
                     l["od"] = wynik["od"]
+                    if z.get("dolacz") and icao in wszystkie:
+                        # np. AIP VFR: karty VFR dołączone do lotniska znanego z AIP IFR
+                        znane = {k["u"] for k in wszystkie[icao]["karty"]}
+                        wszystkie[icao]["karty"] += [k for k in l["karty"] if k["u"] not in znane]
+                        continue
                     wszystkie.setdefault(icao, l)
 
     if not a.bez_pdf:
