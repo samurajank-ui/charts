@@ -1,6 +1,6 @@
 [
   {"id": "PL", "nazwa": "PANSA eAIP (Polska)", "kraj": "PL", "prefiksy": ["EP"], "start": "https://ais.pansa.pl/publikacje/aip-polska/", "filtr_wydania": "eaipifr", "zakres": "https://docs.pansa.pl/ais/eaipifr/"},
-  {"id": "PLV", "nazwa": "PANSA AIP VFR (Polska – lotniska VFR i aerokluby)", "kraj": "PL", "prefiksy": ["EP"], "start": "https://ais.pansa.pl/publikacje/aip-polska/", "filtr_wydania": "eaipvfr", "zakres": "https://docs.pansa.pl/ais/eaipvfr/", "dolacz": true},
+  {"id": "PLV", "nazwa": "PANSA AIP VFR (Polska – lotniska VFR i aerokluby)", "kraj": "PL", "prefiksy": ["EP"], "start": "https://ais.pansa.pl/publikacje/aip-polska/", "filtr_wydania": "eaipvfr", "zakres": "https://docs.pansa.pl/ais/eaipvfr/", "sekcje": "24", "dolacz": true},
   {"id": "GB", "nazwa": "NATS eAIP (Wielka Brytania)", "kraj": "GB", "prefiksy": ["EG"], "start": "https://nats-uk.ead-it.com/cms-nats/opencms/en/Publications/AIP/"},
   {"id": "NL", "nazwa": "LVNL eAIP (Holandia)", "kraj": "NL", "prefiksy": ["EH"], "start": "https://eaip.lvnl.nl/"},
   {"id": "BE", "nazwa": "skeyes eAIP (Belgia/Luksemburg)", "kraj": "BE", "prefiksy": ["EB", "EL"], "start": "https://ops.skeyes.be/html/belgocontrol_static/eaip/eAIP_Main/html/index-en-GB.html"},

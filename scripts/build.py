@@ -226,7 +226,8 @@ def _wybierz_wydanie(url, html, filtr=None):
 
 def _jest_ad2(u, prefiksy):
     p = urlparse(u).path.upper()
-    m = re.search(r"AD[\s_\-.%20]*2[\s_\-.]*(?:%20)*([A-Z]{4})(?![A-Z])", p)
+    sekcje = getattr(_watek, "sekcje", "2")     # AIP VFR Polski: lotniska w rozdziale AD 4
+    m = re.search(rf"AD[\s_\-.%20]*[{sekcje}][\s_\-.]*(?:%20)*([A-Z]{{4}})(?![A-Z])", p)
     if m and m.group(1)[:2] in prefiksy and m.group(1) not in ("TEXT",):
         return m.group(1)
     return None
@@ -244,6 +245,7 @@ def _jezyk_ok(u):
 def zrodlo_eaip(cfg, limit=None):
     prefiksy = set(cfg["prefiksy"])
     _watek.jezyki = set(cfg.get("jezyki", []))
+    _watek.sekcje = cfg.get("sekcje", "2")
     d0 = airac(dt.date.today())[0]
     start = cfg["start"].replace("{DATA_SIA}", d0.strftime("%d_%b_%Y").upper()).replace("{DATA_ISO}", d0.isoformat())
     r = get(start)
