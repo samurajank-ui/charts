@@ -14,5 +14,6 @@
   {"id": "PTV", "nazwa": "NAV Portugal eVFR (Portugalia – lotniska VFR)", "kraj": "PT", "prefiksy": ["LP"], "start": "https://ais.nav.pt/wp-content/uploads/AIS_Files/eVFR_Current/eVFR_Online/eAIP/html/index.html", "zakres": "https://ais.nav.pt/wp-content/uploads/AIS_Files/eVFR_Current/", "dolacz": true},
   {"id": "ES", "nazwa": "ENAIRE AIP (Hiszpania)", "kraj": "ES", "prefiksy": ["LE", "GC", "GE"], "typ": "lista_pdf", "start": "https://aip.enaire.es/AIP/AIP-en.html", "wzor": "AD/AD2/(?P<icao>[A-Z]{4})/LE_AD_2_(?P=icao)_(?P<kod>[A-Z]+)_(?P<nr>[0-9]+[A-Z]?)_en\\.pdf$"},
   {"id": "FR", "nazwa": "SIA eAIP (Francja)", "kraj": "FR", "prefiksy": ["LF"], "jezyki": ["fr"], "start": "https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_{DATA_SIA}/FRANCE/AIRAC-{DATA_ISO}/html/index-fr-FR.html", "zakres": "https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_{DATA_SIA}/FRANCE/AIRAC-{DATA_ISO}/", "max_sekund": 600, "max_stron": 1500},
+  {"id": "FRV", "nazwa": "SIA Atlas VAC (Francja – lotniska VFR i aerokluby)", "kraj": "FR", "prefiksy": ["LF"], "typ": "vac_fr", "dolacz": true},
   {"id": "NO", "nazwa": "Avinor eAIP (Norwegia)", "kraj": "NO", "prefiksy": ["EN"], "jezyki": ["no", "nb"], "start": "https://aim-prod.avinor.no/no/AIP/"}
 ]

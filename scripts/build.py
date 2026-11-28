@@ -474,6 +474,35 @@ KODY_KART = {
 }
 
 
+def zrodlo_vac_fr(cfg, limit=None):
+    """Francja: atlas VAC (karty podejścia z widocznością) dla wszystkich lotnisk, także aeroklubowych.
+    Lista lotnisk jest w Javascript/AeroArraysVac.js, karta to PDF_AIPparSSection/VAC/AD/AD-2.LFxx.pdf."""
+    d0 = airac(dt.date.today())[0]
+    baza = f"https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_{d0.strftime('%d_%b_%Y').upper()}/Atlas-VAC/"
+    r = get(baza + "Javascript/AeroArraysVac.js")
+    log("  start", r.url, "->", r.status_code, len(r.text), "B")
+    if not r.ok:
+        raise RuntimeError(f"Brak listy VAC ({r.status_code})")
+    t = r.text
+    pliki = sorted(set(re.findall(r"AD-[23]\.(LF[A-Z0-9]{2})\.pdf", t)))
+    kody = pliki or sorted(set(re.findall(r"\b(LF[A-Z]{2})\b", t)))
+    log(f"    w atlasie: {len(kody)} lotnisk, np. {kody[:8]} | próbka: {t[:300]!r}")
+    lotniska = {}
+    for icao in kody[: limit or None]:
+        m = re.search(rf"AD-([23])\.{icao}\.pdf", t)
+        sekcja = m.group(1) if m else "2"
+        nazwa = ""
+        mn = re.search(rf"{icao}[\"',\s:\-]+([A-ZÀ-Ÿ][A-ZÀ-Ÿa-zà-ÿ' \-/]{{2,50}})", t)
+        if mn:
+            nazwa = mn.group(1).strip(" -/").title()
+        lotniska[icao] = {"icao": icao, "nazwa": nazwa, "miasto": "", "kraj": cfg["kraj"], "karty": [
+            {"n": "Visual Approach Chart", "o": "VAC", "c": "REF", "r": [], "k": "VAC",
+             "u": f"{baza}PDF_AIPparSSection/VAC/AD/AD-{sekcja}.{icao}.pdf"}]}
+    if not lotniska:
+        raise RuntimeError("Pusta lista VAC")
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -713,6 +742,8 @@ def main():
         try:
             if z.get("typ") == "faa":
                 wynik = zrodlo_faa(a.limit)
+            elif z.get("typ") == "vac_fr":
+                wynik = zrodlo_vac_fr(z, a.limit)
             elif z.get("typ") == "lista_pdf":
                 wynik = zrodlo_lista_pdf(z, a.limit)
             else:
