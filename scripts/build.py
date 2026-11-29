@@ -503,6 +503,11 @@ def _karty_ad2(icao, url):
             karty.append({"n": n, "o": opis, "c": kat, "r": pasy(n), "k": kod, "u": u})
             continue
         kat = kategoria(opis)
+        if kat in ("SID", "STAR") and re.search(r"significant\s+points|coding\s+tables?|waypoint\s+list|ARINC", opis, re.I):
+            # tabela punktów/kodowania do procedury, nie karta procedury (Norwegia: '... RWY 06 Significant points')
+            n = ladna_nazwa(re.sub(r"\s*-?\s*(significant\s+points|coding\s+tables?|waypoint\s+list).*$", "", opis, flags=re.I), kat)
+            karty.append({"n": f"{n} – Significant Points", "o": opis, "c": "REF", "r": pasy(opis), "k": kod, "u": u})
+            continue
         if kat == "APP" and re.search(r"VISUAL\s+APPROACH\s+CHART", opis, re.I) and not re.search(r"\bRWY\b", opis, re.I):
             kat = "REF"
         karty.append({"n": ladna_nazwa(opis, kat), "o": opis, "c": kat, "r": pasy(opis), "k": kod, "u": u})
@@ -712,6 +717,8 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
                 if w.get("p"):
                     k["p"] = sorted(set(k.get("p", [])) | set(w["p"]))
                 continue
+            if k["n"].endswith("– Significant Points"):
+                continue                     # nazwa ze spisu AIP jest tu pewniejsza niż odczyt karty
             if w.get("c"):
                 k["c"] = w["c"]
             if w.get("t"):
