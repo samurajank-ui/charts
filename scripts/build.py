@@ -226,6 +226,8 @@ def _wybierz_wydanie(url, html, filtr=None):
 
 def _jest_ad2(u, prefiksy):
     p = urlparse(u).path.upper()
+    if "/ESEARCH/" in p:          # wyniki wyszukiwarki eAIP (Bośnia, Kazachstan) – nie strony lotnisk
+        return None
     sekcje = getattr(_watek, "sekcje", "2")     # AIP VFR Polski: lotniska w rozdziale AD 4
     m = re.search(rf"AD[\s_\-.%20]*[{sekcje}][\s_\-.]*(?:%20)*([A-Z]{{4}})(?![A-Z])", p)
     if m and m.group(1)[:2] in prefiksy and m.group(1) not in ("TEXT",):
@@ -325,7 +327,7 @@ def zrodlo_eaip(cfg, limit=None):
                         continue
                     if re.search(r"(gen|enr)[\s_\-.]*\d", path) and not re.search(r"menu|toc|index|frame", path):
                         continue
-                    if not _jezyk_ok(v):
+                    if not _jezyk_ok(v) or "/esearch/" in path:
                         continue
                     kolejka.append(v)
     if pdfy and not ad2:
@@ -728,7 +730,7 @@ MAKS_MINUT_RAZEM = 95   # limit zadania w GitHub Actions to 120 min – zostaw z
 KONIEC_PDF = time.time() + MINUT_PDF * 60
 
 
-WERSJA_ANALIZY = 11   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
+WERSJA_ANALIZY = 12   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
 ZAPASOWE = {"GND": "Aerodrome Chart", "APP": "Instrument Approach Chart", "SID": "SID", "STAR": "STAR", "REF": "Reference Chart"}
 
 
@@ -759,7 +761,7 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
         if w.get("v") == WERSJA_ANALIZY:
             return True
         # starsze wersje (bez fontTools / dekodowania '/MT'): zostaw udane odczyty, ponów te bez wyniku
-        return w.get("v") in (2, 3, 4, 5, 6, 7, 8, 9, 10) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
+        return w.get("v") in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
     # kolejność: SID/STAR najpierw, potem nigdy nieczytane, potem odświeżanie; kraje wymieszane losowo
     import random
     los = random.Random(time.time())
