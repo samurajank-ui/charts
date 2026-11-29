@@ -280,6 +280,17 @@ def zrodlo_eaip(cfg, limit=None):
                     log(f"    wydanie (amdts): {wydanie[0]} -> {wydanie[1]}")
             except Exception as e:  # noqa: BLE001
                 log("    ! amdts:", e, ma.group(1)[:200])
+    if not wydanie and cfg.get("wydanie_post"):
+        # Serbia/Czarnogóra (SMATSA): POST /hph/aip/publikacija.php folderName=aip -> ścieżka eAIP względem /upload
+        wp = cfg["wydanie_post"]
+        try:
+            rp = S.post(wp["url"], data=wp.get("dane", {}), timeout=30)
+            sciezka = rp.text.strip().strip('"')
+            log("    wydanie (post):", rp.status_code, sciezka[:200])
+            if rp.ok and sciezka:
+                wydanie = (dt.date.today(), wp.get("prefiks", "") + sciezka)
+        except Exception as e:  # noqa: BLE001
+            log("    ! wydanie_post:", e)
     if not wydanie and cfg.get("wydanie_json"):
         # Hongkong: ais.json -> amdt[{pubDate, effDate}] ; wydanie: eaip_<pubDate bez ->/<effDate>-000000/html/index-en-US.html
         try:
@@ -317,6 +328,8 @@ def zrodlo_eaip(cfg, limit=None):
         zakres = url0[: url0.find("/", m.end()) + 1] if m and "/" in url0[m.end():] else f"{urlparse(url0).scheme}://{urlparse(url0).netloc}/"
     if cfg.get("zakres_z_wydania") and "/html/" in url0:
         zakres = url0.rsplit("/html/", 1)[0] + "/"       # ZEA: tylko bieżący pakiet
+    elif cfg.get("zakres_z_wydania") and wydanie:
+        zakres = url0.rsplit("/", 1)[0] + "/"            # katalog wydania
     zakres = zakres.replace(" ", "%20")
     log("    zakres crawla:", zakres)
 
