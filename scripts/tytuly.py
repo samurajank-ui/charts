@@ -159,6 +159,9 @@ def analiza(tekst: str, kat: str) -> dict:
         if not wynik["p"]:
             rw0 = pasy(T)
             rws = f" RWY {'/'.join(rw0[:4])}" if rw0 else ""
+            if re.search(r"SIGNIFICANT\s+POINTS", re.sub(r"\s+", " ", T)[:400]):
+                wynik.update({"c": "REF", "t": f"{kat}{rws} – Significant Points"})   # Norwegia: tabela punktów procedury
+                return wynik
             if re.search(r"SIGNIFICANT\s+POINTS|ARINC\s+CODING|CODING\s+TABLE|COORDINATES\s+AND\s+CODING|PATH\s+TERMINATOR|WAYPOINT\s+(LIST|COORDINATES)", re.sub(r"\s+", " ", T)[:130]):
                 wynik.update({"c": "REF", "t": f"{kat}{rws} – Coding Table"})
                 return wynik

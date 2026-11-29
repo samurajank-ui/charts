@@ -29,9 +29,13 @@ for u in args:
     print("STATUS:", r.status_code, "| FINAL:", r.url, "| TYPE:", r.headers.get("content-type"), "| BYTES:", len(r.content))
     if r.content.startswith(b"%PDF"):
         sys.path.insert(0, "scripts")
-        from tytuly import analiza, tekst_pdf
+        from tytuly import analiza, tekst_pdf, _ocr
         t = tekst_pdf(r.content, stron=3, ocr=True)
         print("PDF TEXT:", re.sub(r"\s+", " ", t)[:3000])
+        for nr in (2, 3):
+            o = _ocr(r.content, nr)
+            print(f"  OCR STR {nr}:", re.sub(r"\s+", " ", o)[:1500])
+            t += "\n" + o
         for kat in ("APP", "GND", "REF", "SID"):
             print("  ANALIZA", kat, analiza(t, kat))
         continue
