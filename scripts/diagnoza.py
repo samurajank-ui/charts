@@ -71,6 +71,8 @@ for u in args:
     if wzor:
         q = [x for x in q if wzor.search(x)] or q[:40]
     print("  CYTOWANE ADRESY:", q[:120])
+    pdfy = sorted(set(re.findall(r"""[^"'\s<>()\\]+\.pdf""", r.text)))
+    print(f"  PDF W TEKŚCIE ({len(pdfy)}):", pdfy[:40])
     for sc in s.find_all("script", src=True):
         print("  SCRIPT:", urljoin(r.url, sc["src"]))
     print("TEXT:", re.sub(r"\s+", " ", s.get_text(" ", strip=True))[:1200])
