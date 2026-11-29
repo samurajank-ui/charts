@@ -40,7 +40,7 @@ for u in args:
         for kat in ("APP", "GND", "REF", "SID"):
             print("  ANALIZA", kat, analiza(t, kat))
         continue
-    if u.lower().split("?")[0].endswith((".js", ".json", ".xml")):
+    if u.lower().split("?")[0].endswith((".js", ".json", ".xml")) or "json" in (r.headers.get("content-type") or ""):
         t = r.text
         if wzor:
             for m in wzor.finditer(t):
