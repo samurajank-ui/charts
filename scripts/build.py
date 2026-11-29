@@ -830,11 +830,21 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
             return u, None
 
     t0, przeczytane = time.time(), Counter()
+    ostatni_zapis = time.time()
     with ThreadPoolExecutor(16) as ex:
         for u, wynik in ex.map(czytaj, nowe):
             if wynik is not None:
                 cache[u] = wynik
                 przeczytane[urlparse(u).netloc] += 1
+                if time.time() - ostatni_zapis > 600:      # co 10 min zapis postępu – przerwany przebieg nic nie traci
+                    ostatni_zapis = time.time()
+                    try:
+                        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+                        with open(CACHE + ".tmp", "w", encoding="utf-8") as f:
+                            json.dump(cache, f, separators=(",", ":"))
+                        os.replace(CACHE + ".tmp", CACHE)
+                    except Exception as e:  # noqa: BLE001
+                        log("    ! zapis postępu:", e)
     from tytuly import STAT
     log(f"    przeczytano {sum(przeczytane.values())}/{len(nowe)} PDF w {(time.time() - t0) / 60:.0f} min "
         f"(OCR: {STAT['ocr']}), wg serwera: {dict(przeczytane.most_common())}")

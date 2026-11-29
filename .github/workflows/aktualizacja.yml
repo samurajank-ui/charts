@@ -30,7 +30,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 170   # skrypt sam kończy się po ~95 min; to tylko zabezpieczenie
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,8 +39,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: OCR (tesseract) dla kart bez warstwy tekstowej
         run: sudo apt-get install -y -q tesseract-ocr poppler-utils >/dev/null
-      - name: Pamięć podręczna nazw procedur
-        uses: actions/cache@v4
+      - name: Pamięć podręczna nazw procedur (odczyt)
+        uses: actions/cache/restore@v4
         with:
           path: cache
           key: procedury-${{ github.run_id }}
@@ -53,6 +53,12 @@ jobs:
           [ "${{ inputs.odswiez }}" = "tak" ] && ARGS="$ARGS --odswiez-pdf"
           set -o pipefail
           python scripts/build.py $ARGS 2>&1 | tee build.log
+      - name: Pamięć podręczna nazw procedur (zapis – także po błędzie)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: cache
+          key: procedury-${{ github.run_id }}
       - name: Podsumowanie
         if: always()
         run: |
