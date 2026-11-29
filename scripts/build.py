@@ -256,6 +256,10 @@ def zrodlo_eaip(cfg, limit=None):
         od, url0 = wydanie
         od = od.isoformat()
         url0 = url0.replace(" ", "%20")
+        try:                      # przekierowanie na inny host (Islandia: isavia.is -> avians.is)
+            url0 = get(url0, tries=2, timeout=30).url
+        except Exception:  # noqa: BLE001
+            pass
     else:
         url0 = r.url
     # Zakres crawla: katalog wydania (lub host)

@@ -6,6 +6,8 @@
   {"id": "BE", "nazwa": "skeyes eAIP (Belgia/Luksemburg)", "kraj": "BE", "prefiksy": ["EB", "EL"], "start": "https://ops.skeyes.be/html/belgocontrol_static/eaip/eAIP_Main/html/index-en-GB.html"},
   {"id": "SK", "nazwa": "LPS eAIP (Słowacja)", "kraj": "SK", "prefiksy": ["LZ"], "start": "https://aim.lps.sk/web/index.php?fn=200&lng=en"},
   {"id": "CZ", "nazwa": "ŘLP eAIP (Czechy)", "kraj": "CZ", "prefiksy": ["LK"], "start": "https://aim.rlp.cz/eaip/html/index.html", "zakres": "https://aim.rlp.cz/eaip/"},
+  {"id": "HU", "nazwa": "HungaroControl eAIP (Węgry)", "kraj": "HU", "prefiksy": ["LH"], "start": "https://ais-en.hungarocontrol.hu/aip/aip-archive/", "filtr_wydania": "/\\d{4}-\\d{2}-\\d{2}/$"},
+  {"id": "IS", "nazwa": "Isavia ANS eAIP (Islandia)", "kraj": "IS", "prefiksy": ["BI"], "start": "https://eaip.isavia.is/"},
   {"id": "FI", "nazwa": "Fintraffic eAIP (Finlandia)", "kraj": "FI", "prefiksy": ["EF"], "start": "https://www.ais.fi/eaip/"},
   {"id": "SE", "nazwa": "LFV eAIP (Szwecja)", "kraj": "SE", "prefiksy": ["ES"], "start": "https://aro.lfv.se/content/eaip/default_offline.html"},
   {"id": "EE", "nazwa": "EANS eAIP (Estonia)", "kraj": "EE", "prefiksy": ["EE"], "start": "https://eaip.eans.ee/"},
