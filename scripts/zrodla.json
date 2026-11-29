@@ -22,7 +22,7 @@
   {"id": "CZV", "nazwa": "ŘLP VFR Manual (Czechy – lotniska VFR i aerokluby)", "kraj": "CZ", "prefiksy": ["LK"], "typ": "vfrmanual_cz", "start": "https://aim.rlp.cz/vfrmanual/actual/", "dolacz": true},
   {"id": "AL", "nazwa": "Albcontrol eAIP (Albania)", "kraj": "AL", "prefiksy": ["LA"], "start": "https://www.albcontrol.al/aip/", "filtr_wydania": "AIRAC/html", "zakres": "https://www.albcontrol.al/al/aip/"},
   {"id": "MK", "nazwa": "M-NAV eAIP (Macedonia Północna)", "kraj": "MK", "prefiksy": ["LW"], "start": "https://ais.m-nav.info/eAIP/Start.htm", "zakres": "https://ais.m-nav.info/eAIP/"},
-  {"id": "BA", "nazwa": "BHANSA eAIP (Bośnia i Hercegowina)", "kraj": "BA", "prefiksy": ["LQ"], "start": "https://eaip.bhansa.gov.ba/{DATA_ISO}-AIRAC/html/index.html", "zakres": "https://eaip.bhansa.gov.ba/"},
+  {"id": "BA", "nazwa": "BHANSA eAIP (Bośnia i Hercegowina)", "kraj": "BA", "prefiksy": ["LQ"], "start": "https://eaip.bhansa.gov.ba/{DATA_ISO}-AIRAC/html/index.html", "filtr_wydania": "BEZ_WYBORU_WYDANIA", "zakres": "https://eaip.bhansa.gov.ba/"},
   {"id": "DE", "nazwa": "DFS AIP IFR (Niemcy)", "kraj": "DE", "prefiksy": ["ED", "ET"], "typ": "dfs", "start": "https://aip.dfs.de/basicIFR/"},
   {"id": "DEV", "nazwa": "DFS AIP VFR (Niemcy – lotniska VFR i aerokluby)", "kraj": "DE", "prefiksy": ["ED", "ET"], "typ": "dfs", "start": "https://aip.dfs.de/basicVFR/", "dolacz": true},
   {"id": "TH", "nazwa": "CAAT eAIP (Tajlandia)", "kraj": "TH", "prefiksy": ["VT"], "start": "https://aip.caat.or.th/", "filtr_wydania": "AIRAC/html/index"},
