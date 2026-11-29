@@ -25,5 +25,12 @@
   {"id": "BA", "nazwa": "BHANSA eAIP (Bośnia i Hercegowina)", "kraj": "BA", "prefiksy": ["LQ"], "start": "https://eaip.bhansa.gov.ba/{DATA_ISO}-AIRAC/html/index.html", "zakres": "https://eaip.bhansa.gov.ba/"},
   {"id": "DE", "nazwa": "DFS AIP IFR (Niemcy)", "kraj": "DE", "prefiksy": ["ED", "ET"], "typ": "dfs", "start": "https://aip.dfs.de/basicIFR/"},
   {"id": "DEV", "nazwa": "DFS AIP VFR (Niemcy – lotniska VFR i aerokluby)", "kraj": "DE", "prefiksy": ["ED", "ET"], "typ": "dfs", "start": "https://aip.dfs.de/basicVFR/", "dolacz": true},
+  {"id": "TH", "nazwa": "CAAT eAIP (Tajlandia)", "kraj": "TH", "prefiksy": ["VT"], "start": "https://aip.caat.or.th/", "filtr_wydania": "AIRAC/html/index"},
+  {"id": "MY", "nazwa": "CAAM eAIP (Malezja)", "kraj": "MY", "prefiksy": ["WM", "WB"], "start": "https://aip.caam.gov.my/aip/eAIP/history-en-MS.html", "zakres": "https://aip.caam.gov.my/aip/eAIP/"},
+  {"id": "SG", "nazwa": "CAAS eAIP (Singapur)", "kraj": "SG", "prefiksy": ["WS"], "start": "https://aim-sg.caas.gov.sg/aip/", "filtr_wydania": "index-en-GB", "zakres": "https://aim-sg.caas.gov.sg/aim-content/uploads/aip/"},
+  {"id": "BH", "nazwa": "MTT eAIP (Bahrajn)", "kraj": "BH", "prefiksy": ["OB"], "start": "https://aim.mtt.gov.bh/eaip/", "filtr_wydania": "AIRAC/html/index", "zakres": "https://aim.mtt.gov.bh/eAIP/"},
+  {"id": "IL", "nazwa": "CAAI eAIP (Izrael)", "kraj": "IL", "prefiksy": ["LL"], "start": "https://e-aip.azurefd.net/", "filtr_wydania": "AIRAC/html/index"},
+  {"id": "KZ", "nazwa": "Kazaeronavigatsia eAIP (Kazachstan)", "kraj": "KZ", "prefiksy": ["UA"], "start": "https://www.ans.kz/en/ais/eaip", "filtr_wydania": "AIRAC/html/index", "zakres": "https://www.ans.kz/AIP/eAIP/"},
+  {"id": "ASECNA", "nazwa": "ASECNA eAIP (17 krajów Afryki)", "kraj": "SN", "prefiksy": ["GO", "GA", "GQ", "GG", "DF", "DR", "DB", "DX", "DI", "FT", "FK", "FE", "FO", "FC", "FG", "FM"], "jezyki": ["fr", "en"], "start": "https://aim.asecna.aero/html/index-fr-FR.html", "zakres": "https://aim.asecna.aero/"},
   {"id": "NO", "nazwa": "Avinor eAIP (Norwegia)", "kraj": "NO", "prefiksy": ["EN"], "jezyki": ["no", "nb"], "start": "https://aim-prod.avinor.no/no/AIP/"}
 ]
