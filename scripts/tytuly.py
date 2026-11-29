@@ -82,7 +82,7 @@ STAT = {"ocr": 0}
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")   # wiele tesseractów równolegle – bez tego walczą o rdzenie
 
 
-def _ocr(dane: bytes) -> str:
+def _ocr(dane: bytes, strona: int = 1) -> str:
     import os
     import shutil
     import subprocess
@@ -94,7 +94,7 @@ def _ocr(dane: bytes) -> str:
         with open(pdf, "wb") as f:
             f.write(dane)
         try:
-            subprocess.run(["pdftoppm", "-r", "220", "-f", "1", "-l", "1", "-gray", "-png", pdf, os.path.join(d, "s")],
+            subprocess.run(["pdftoppm", "-r", "220", "-f", str(strona), "-l", str(strona), "-gray", "-png", pdf, os.path.join(d, "s")],
                            check=True, timeout=120, capture_output=True)
             png = sorted(x for x in os.listdir(d) if x.endswith(".png"))
             if not png:
@@ -153,6 +153,15 @@ def analiza(tekst: str, kat: str) -> dict:
                 wynik["t"] = max(licz, key=lambda k: (licz[k], len(k)))
     elif kat in ("SID", "STAR"):
         wynik["p"] = z_tekstu(tekst)
+        if not wynik["p"]:
+            rw0 = pasy(T)
+            rws = f" RWY {'/'.join(rw0[:4])}" if rw0 else ""
+            if re.search(r"SIGNIFICANT\s+POINTS|ARINC\s+CODING|CODING\s+TABLE|COORDINATES\s+AND\s+CODING|PATH\s+TERMINATOR|WAYPOINT\s+(LIST|COORDINATES)", re.sub(r"\s+", " ", T)[:130]):
+                wynik.update({"c": "REF", "t": f"{kat}{rws} – Coding Table"})
+                return wynik
+            if re.search(r"MUST\s+BE\s+INCLUDED\s+IN\s+COMPANY|GENERAL\s+(INFORMATION|PROCEDURES|REMARKS)|\bGENERAL\b\s*$", T[:600]):
+                wynik.update({"c": "REF", "t": f"{kat}{rws} – General Information"})
+                return wynik
         rw = pasy(T)
         rnav = bool(re.search(r"\bRNAV\b|\bRNP\b|\bGNSS\b", T))
         if rw:
@@ -162,6 +171,9 @@ def analiza(tekst: str, kat: str) -> dict:
         # najwcześniejsze, a przy remisie najdłuższe dopasowanie (np. "... TYPE A" zamiast samego "OBSTACLE CHART")
         trafienia = [(m.start(), -m.end(), nazwa, "GND") for wz, nazwa in _GND for m in [re.search(wz, naglowek)] if m]
         trafienia += [(m.start(), -m.end(), nazwa, "REF") for wz, nazwa in _REF for m in [re.search(wz, naglowek)] if m]
+        if not trafienia:        # tytuł w środku tekstu (Rumunia, UK) – szukaj w całości
+            trafienia = [(m.start(), -m.end(), nazwa, "GND") for wz, nazwa in _GND for m in [re.search(wz, T)] if m]
+            trafienia += [(m.start(), -m.end(), nazwa, "REF") for wz, nazwa in _REF for m in [re.search(wz, T)] if m]
         if trafienia:
             _, _, nazwa, kk2 = min(trafienia)
             if kk2 != kat:

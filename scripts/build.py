@@ -588,7 +588,7 @@ MINUT_PDF = 55          # czas na czytanie PDF w jednym przebiegu (po zebraniu l
 KONIEC_PDF = time.time() + MINUT_PDF * 60
 
 
-WERSJA_ANALIZY = 8   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
+WERSJA_ANALIZY = 9   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
 ZAPASOWE = {"GND": "Aerodrome Chart", "APP": "Instrument Approach Chart", "SID": "SID", "STAR": "STAR", "REF": "Reference Chart"}
 
 
@@ -618,7 +618,7 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
         if w.get("v") == WERSJA_ANALIZY:
             return True
         # starsze wersje (bez fontTools / dekodowania '/MT'): zostaw udane odczyty, ponów te bez wyniku
-        return w.get("v") in (2, 3, 4, 5, 6, 7) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
+        return w.get("v") in (2, 3, 4, 5, 6, 7, 8) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
     # kolejność: SID/STAR najpierw, potem nigdy nieczytane, potem odświeżanie; kraje wymieszane losowo
     import random
     los = random.Random(time.time())
@@ -644,13 +644,13 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
             if len(tekst.strip()) < 20:
                 puste.append(u)
             w = analiza(tekst, kat_url[u])
-            if (w["c"] or kat_url[u]) in ("SID", "STAR") and not w["p"]:
+            if (kat_url[u] in ("SID", "STAR") or w["c"] in ("SID", "STAR")) and not w["p"]:
                 dalej = tekst_pdf(r.content, stron=8)      # np. Arlanda: strony opisowe, oznaczenia dalej
                 if len(dalej) > len(tekst) + 50:
                     w2 = analiza(dalej, kat_url[u])
                     if w2["p"]:
                         w, tekst = w2, dalej
-            if (w["c"] or kat_url[u]) in ("SID", "STAR") and not w["p"] and len(re.findall(r"[A-Z]{5}", tekst.upper())) >= 3:
+            if (kat_url[u] in ("SID", "STAR") or w["c"] in ("SID", "STAR")) and not w["p"] and len(re.findall(r"[A-Z]{5}", tekst.upper())) >= 3:
                 # tekst był, ale bez nazw procedur (np. Norwegia: nazwy tylko w grafice) -> OCR mimo wszystko
                 tekst += "\n" + _ocr(r.content)
                 w = analiza(tekst, kat_url[u])
@@ -661,6 +661,16 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
                     w2 = analiza(dalej, kat_url[u])
                     if w2["t"]:
                         w, tekst = w2, dalej
+            if not w["t"] and u in smieci_url and (w["c"] or kat_url[u]) not in ("SID", "STAR"):
+                # nadal bez tytułu: OCR stron 2–3 (karta jako obraz za stroną zmian – Hiszpania, Portugalia)
+                for nr in (2, 3):
+                    o = _ocr(r.content, nr)
+                    if not o.strip():
+                        break
+                    w2 = analiza(tekst + "\n" + o, kat_url[u])
+                    if w2["t"]:
+                        w, tekst = w2, tekst + "\n" + o
+                        break
             if not w["t"] and "INTENTIONALLY LEFT BLANK" in tekst.upper() and len(re.sub(r"\s+", " ", tekst)) < 400:
                 try:
                     from pypdf import PdfReader
