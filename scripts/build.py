@@ -757,7 +757,11 @@ def zrodlo_nz(cfg, limit=None):
         if kat == "REF" and folder in _NZ_FOLDER and not re.search(r"noise|arrival.?departure|operational|data|apron", nazwa, re.I):
             kat = _NZ_FOLDER[folder]
         l = lotniska.setdefault(icao, {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": []})
-        l["karty"].append({"n": ladna_nazwa(nazwa, kat), "o": nazwa, "c": kat, "r": pasy(nazwa), "k": plik.rsplit(".", 1)[0], "u": u})
+        k = {"n": ladna_nazwa(nazwa, kat), "o": nazwa, "c": kat, "r": pasy(nazwa), "k": plik.rsplit(".", 1)[0], "u": u,
+             "staly": 1}       # serwer NZ nie wydaje plików automatom (403) – nazwa z danych strony, bez czytania PDF
+        if kat in ("SID", "STAR") and z_tekstu(nazwa):
+            k["p"] = z_tekstu(nazwa)
+        l["karty"].append(k)
     for l in lotniska.values():
         l["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), _klucz_kodu("x " + re.sub(r"[_.]", " ", k["k"])), k["n"]))
     if limit:
