@@ -936,7 +936,12 @@ def zrodlo_ec(cfg, limit=None):
             if not opis:
                 continue
             kat = kategoria(opis)
-            k = {"n": ladna_nazwa(opis, kat), "o": t, "c": kat, "r": pasy(opis), "k": kod, "u": ku, "html": 1}
+            n = ladna_nazwa(opis, kat)
+            for wz, k_, n_ in _AR_RODZAJ:            # nazwy hiszpańskie (jak w Argentynie)
+                if kat == "REF" and re.search(wz, opis, re.I):
+                    kat, n = k_, n_
+                    break
+            k = {"n": n, "o": t, "c": kat, "r": pasy(opis), "k": kod, "u": ku, "html": 1}
             if kat in ("SID", "STAR"):
                 p = z_tekstu(opis.replace(",", " ")) or [re.sub(r"\s+", "", x) for x in re.findall(r"\b([A-Z]{3,5}\s?\d[A-Z]?)\b", opis)]
                 if p:
