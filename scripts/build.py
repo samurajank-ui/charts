@@ -373,12 +373,18 @@ def zrodlo_eaip(cfg, limit=None):
                 continue
             if not zr.ok:
                 continue
-            znaczniki = [(m.start(), m.group(1)) for m in re.finditer(r"""id=["']_?\d*AD-2\.([A-Z]{4})["']""", zr.text)]
+            znaczniki = [(m.start(), m.group(1)) for m in re.finditer(r"""(?:id|name)\s*=\s*["'][_\d]*AD-2\.([A-Z]{4})["']""", zr.text)]
             znaczniki = [(p, i) for p, i in znaczniki if i[:2] in prefiksy]
             for n, (poz, icao) in enumerate(znaczniki):
                 koniec = znaczniki[n + 1][0] if n + 1 < len(znaczniki) else len(zr.text)
                 zbiorcze_lotniska[icao] = (zr.url, zr.text[poz:koniec])
         log(f"    strony zbiorcze AD 2: {len(zbiorcze)}, lotnisk w nich: {len(zbiorcze_lotniska)}")
+        if not zbiorcze_lotniska and zbiorcze:
+            try:
+                zr = get(sorted(zbiorcze)[0], timeout=60)
+                log("    próbka strony zbiorczej:", re.findall(r"[^<>]{0,80}AD-2\.[A-Z]{4}[^<>]{0,80}", zr.text)[:5], len(zr.text))
+            except Exception:  # noqa: BLE001
+                pass
         if zbiorcze_lotniska:
             lotniska = {}
             for icao, (zu, frag) in sorted(zbiorcze_lotniska.items())[: limit or None]:
