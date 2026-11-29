@@ -679,7 +679,10 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
             if not w["t"] and "INTENTIONALLY LEFT BLANK" in tekst.upper() and len(re.sub(r"\s+", " ", tekst)) < 400:
                 try:
                     from pypdf import PdfReader
-                    if len(PdfReader(io.BytesIO(r.content)).pages) == 1:
+                    strony = PdfReader(io.BytesIO(r.content)).pages
+                    # Portugalia: 2 strony, obie "INTENTIONALLY LEFT BLANK" (strona przekładkowa)
+                    if len(strony) <= 4 and all("BLANK" in (_o := (pg.extract_text() or "")).upper() or len(_o.strip()) < 30
+                                                for pg in strony):
                         w["pusta"] = True          # strona celowo pusta – nie pokazuj jako karty
                 except Exception:  # noqa: BLE001
                     pass

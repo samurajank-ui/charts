@@ -13,6 +13,8 @@ _APP = re.compile(
     rf"\b({TYP_APP}(?:\s*(?:/|OR|AND|&|-)?\s*(?:{TYP_APP}|[XYZWABCDE]\b|\(\s*[A-Z ]{{2,10}}\s*\)|CAT\s*I{{1,3}}|CAT\s*[ABCDH]+|DME)){{0,6}}"
     rf"\s*(?:-\s*)?RWY\s*\d{{2}}[LRC]?(?:\s*/\s*\d{{2}}[LRC]?)?(?:\s*\((?:AR|LPV|LNAV|RNP\s*AR|PRM)\))?)",
     re.I)
+# podejście z okrążeniem bez pasa (Hiszpania: 'NDB A (CAT A & B)', 'VOR-B')
+_APP_KOLO = re.compile(r"\b((?:ILS|LOC|RNP|RNAV|VOR|NDB|TACAN|GNSS)(?:\s*/\s*(?:DME|NDB|VOR))?(?:\s+DME)?)[\s-]+([A-H])\b(?!\s*[/&-]\s*[A-Z]\b)(\s*\(CAT\s*[A-D](?:\s*(?:&|AND|/|,)\s*[A-D])*\))?")
 # odwrócony zapis tytułu (UK: 'RWY 05R RNP', Hiszpania: 'RWY 36 RNP Z')
 _APP_ODWR = re.compile(
     rf"\bRWY\s*(\d{{2}}[LRC]?)\s+({TYP_APP}(?:\s*(?:/|OR|AND|&)?\s*(?:{TYP_APP}|[XYZW]\b|\(\s*[A-Z]{{1,6}}\s*\)|CAT\s*I{{1,3}}|DME)){{0,5}})", re.I)
@@ -154,6 +156,20 @@ def analiza(tekst: str, kat: str) -> dict:
             if odwr:
                 licz = Counter(odwr)
                 wynik["t"] = max(licz, key=lambda k: (licz[k], len(k)))
+            else:
+                kolo = []
+                for m in _APP_KOLO.finditer(T):
+                    if re.search(r"CAT\s*$", T[max(0, m.start() - 6):m.start()]):
+                        continue
+                    k = _norm_app(f"{m.group(1)}-{m.group(2)}")
+                    if m.group(3):
+                        k += " (CAT " + "/".join(re.findall(r"[A-D]", m.group(3)[4:])) + ")"
+                    kolo.append(k)
+                if kolo:
+                    licz = Counter(kolo)
+                    wynik["t"] = max(licz, key=lambda k: (licz[k], len(k)))
+        if wynik["t"] and re.search(r"DATABASE\s+REQUIREMENTS", T) and not re.search(r"INSTRUMENT\s+APPROACH\s+CHART", T):
+            wynik["t"] += " – Database Requirements"
     elif kat in ("SID", "STAR"):
         wynik["p"] = z_tekstu(tekst)
         if not wynik["p"]:
