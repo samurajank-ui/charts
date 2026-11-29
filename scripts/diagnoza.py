@@ -81,10 +81,10 @@ for u in args:
             print("  PDF pasujące do filtra:", [x for x in pdfy if wzor.search(x)][:60])
     print("  HOSTY W TEKŚCIE:", sorted(set(re.findall(r"https?://([a-z0-9.\-]+)", r.text)))[:40])
     if wzor:
-        for i, m in enumerate(wzor.finditer(r.text)):
-            if i >= 15:
-                break
-            print("  SUROWE ...", r.text[max(0, m.start() - 250): m.end() + 250].replace("\n", " "))
+        traf = list(wzor.finditer(r.text))
+        po = 4000 if len(traf) <= 2 else 250       # mało trafień -> dłuższy wycinek
+        for m in traf[:15]:
+            print("  SUROWE ...", r.text[max(0, m.start() - 250): m.end() + po].replace("\n", " "))
     for sc in s.find_all("script", src=True):
         print("  SCRIPT:", urljoin(r.url, sc["src"]))
     print("TEXT:", re.sub(r"\s+", " ", s.get_text(" ", strip=True))[:1200])
