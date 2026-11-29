@@ -303,6 +303,11 @@ def zrodlo_eaip(cfg, limit=None):
                     if v in widziane or not v.startswith(zakres):
                         continue
                     widziane.add(v)
+                    if wzor_pdf and urlparse(v).path.lower().endswith(".pdf"):
+                        mp = wzor_pdf.search(v)
+                        if mp and mp.group("icao")[:2] in prefiksy:
+                            pdfy.setdefault(mp.group("icao"), {})[v] = mp.groupdict()
+                        continue
                     icao = _jest_ad2(v, prefiksy)
                     if icao:
                         if re.search(r"\.html?$", v, re.I) and _jezyk_ok(v):
