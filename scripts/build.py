@@ -238,7 +238,7 @@ JEZYKI_OK = set()   # dodatkowe języki dozwolone dla bieżącego źródła (np.
 
 def _jezyk_ok(u):
     p = u.lower()
-    m = re.search(r"-(pl|de|fr|es|it|nl|cs|sk|hu|ro|lt|lv|et|fi|sv|no|nb|da)-[a-z]{2}\.html?$", p)
+    m = re.search(r"-(pl|de|fr|es|it|nl|cs|sk|hu|ro|lt|lv|et|fi|sv|no|nb|da|zh|ru|kk|th|ar|he|ms|pt|tr|el)-[a-z]{2}\.html?$", p)
     return not m or m.group(1) in getattr(_watek, "jezyki", ())
 
 
