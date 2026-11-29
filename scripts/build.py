@@ -280,6 +280,25 @@ def zrodlo_eaip(cfg, limit=None):
                     log(f"    wydanie (amdts): {wydanie[0]} -> {wydanie[1]}")
             except Exception as e:  # noqa: BLE001
                 log("    ! amdts:", e, ma.group(1)[:200])
+    if not wydanie and cfg.get("wydanie_json"):
+        # Hongkong: ais.json -> amdt[{pubDate, effDate}] ; wydanie: eaip_<pubDate bez ->/<effDate>-000000/html/index-en-US.html
+        try:
+            js = get(cfg["wydanie_json"], timeout=30).json()
+            kand = []
+            for a_ in js.get("amdt", []):
+                try:
+                    d_ = dt.date.fromisoformat(str(a_["effDate"])[:10])
+                except Exception:  # noqa: BLE001
+                    continue
+                if d_ <= dt.date.today():
+                    kand.append((d_, urljoin(cfg["wydanie_json"], f"eaip_{str(a_['pubDate']).replace('-', '')}/{a_['effDate']}-000000/html/index-en-US.html")))
+            if kand:
+                wydanie = max(kand)
+                log(f"    wydanie (json): {wydanie[0]} -> {wydanie[1]}")
+            else:
+                log("    ! wydanie_json bez dat:", str(js.get("amdt"))[:300])
+        except Exception as e:  # noqa: BLE001
+            log("    ! wydanie_json:", e)
     od = None
     if wydanie:
         od, url0 = wydanie
