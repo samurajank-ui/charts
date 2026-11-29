@@ -684,6 +684,16 @@ def zrodlo_dfs(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+def zrodlo_statyczne(cfg, limit=None):
+    """Kraje z kilkoma lotniskami, których AIP to pojedyncze PDF (np. Macedonia Płn.) – lista w zrodla.json."""
+    lotniska = {}
+    for icao, karty in cfg["lotniska"].items():
+        lotniska[icao] = {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"],
+                          "karty": [{"n": n, "o": n, "c": c, "r": [], "k": "", "u": u, "staly": 1} for n, c, u in karty]}
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -734,7 +744,7 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
     global KONIEC_PDF
     KONIEC_PDF = time.time() + MINUT_PDF * 60
     faa = lambda k: tylko_procedury or k.get("_faa")  # noqa: E731
-    zadania = [k for l in lotniska.values() for k in l["karty"] if (not faa(k) or k["c"] in ("SID", "STAR")) and not k.get("html")]
+    zadania = [k for l in lotniska.values() for k in l["karty"] if (not faa(k) or k["c"] in ("SID", "STAR")) and not k.get("html") and not k.get("staly")]
     faa_url = {k["u"] for k in zadania if faa(k)}
 
     def aktualne(u):
@@ -939,6 +949,8 @@ def main():
                 wynik = zrodlo_faa(a.limit)
             elif z.get("typ") == "vac_fr":
                 wynik = zrodlo_vac_fr(z, a.limit)
+            elif z.get("typ") == "statyczne":
+                wynik = zrodlo_statyczne(z, a.limit)
             elif z.get("typ") == "dfs":
                 wynik = zrodlo_dfs(z, a.limit)
             elif z.get("typ") == "vfrmanual_cz":
