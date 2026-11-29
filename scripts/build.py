@@ -253,6 +253,23 @@ def zrodlo_eaip(cfg, limit=None):
     r = get(start)
     log("  start", start, "->", r.status_code, r.url)
     wydanie = _wybierz_wydanie(r.url, r.text, cfg.get("filtr_wydania"))
+    if not wydanie:
+        # Brazylia: lista wydań w skrypcie strony: var amdts = [{"effective": {...}, "dir": "20-2026_2026_10_01"}, ...]
+        ma = re.search(r"var\s+amdts\s*=\s*(\[.*?\])\s*;", r.text, re.S)
+        if ma:
+            try:
+                lista = json.loads(ma.group(1))
+                kand = []
+                for a_ in lista:
+                    e = a_.get("effective") or {}
+                    d_ = dt.date(int(e["year"]), int(e["month"]), int(e["day"]))
+                    if d_ <= dt.date.today():
+                        kand.append((d_, urljoin(r.url, "/eaip/" + a_["dir"] + "/index.html")))
+                if kand:
+                    wydanie = max(kand)
+                    log(f"    wydanie (amdts): {wydanie[0]} -> {wydanie[1]}")
+            except Exception as e:  # noqa: BLE001
+                log("    ! amdts:", e)
     od = None
     if wydanie:
         od, url0 = wydanie
