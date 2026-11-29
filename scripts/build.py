@@ -861,6 +861,46 @@ def zrodlo_ar(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+def zrodlo_uz(cfg, limit=None):
+    """Uzbekistan: uzaeronavigation.com/ais – drzewo AIP, karta to <a onclick="FileView('/media/file/...pdf')">tytuł</a>,
+    ICAO w nazwie pliku (np. 10_utst16_17_18_19.pdf)."""
+    r = get(cfg.get("start", "https://uzaeronavigation.com/ais/"), timeout=90)
+    log("  start ->", r.status_code, len(r.text), "B")
+    if not r.ok:
+        raise RuntimeError(f"AIP UZ: {r.status_code}")
+    lotniska, byly = {}, set()
+    for a in BeautifulSoup(r.content, "lxml").find_all("a", onclick=True):
+        m = re.search(r"""FileView\(['"]([^'"]+\.pdf)['"]\)""", a["onclick"])
+        if not m:
+            continue
+        plik = m.group(1)
+        mi = re.search(r"(?i)(?<![a-z])(ut[a-z]{2})(?=[_\d])", os.path.basename(plik))
+        if not mi:
+            continue
+        icao = mi.group(1).upper()
+        if icao[:2] not in cfg["prefiksy"]:
+            continue
+        tytul = _czysc(a.get_text(" ", strip=True))
+        kod_m = re.match(r"^\(([^)]*)\)\s*", tytul)
+        kod = kod_m.group(1) if kod_m else ""
+        opis = tytul[kod_m.end():] if kod_m else tytul
+        if (icao, opis.upper()) in byly or not opis:
+            continue
+        byly.add((icao, opis.upper()))
+        kat = kategoria(opis)
+        l = lotniska.setdefault(icao, {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": []})
+        l["karty"].append({"n": ladna_nazwa(opis, kat), "o": tytul, "c": kat, "r": pasy(opis), "k": kod, "u": urljoin(r.url, plik)})
+    for l in lotniska.values():
+        l["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["k"], k["n"]))
+    if limit:
+        lotniska = dict(sorted(lotniska.items())[:limit])
+    log(f"    lotnisk: {len(lotniska)}, kart: {sum(len(l['karty']) for l in lotniska.values())}")
+    if not lotniska:
+        raise RuntimeError("AIP UZ: 0 kart")
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -1129,6 +1169,8 @@ def main():
                 wynik = zrodlo_faa(a.limit)
             elif z.get("typ") == "vac_fr":
                 wynik = zrodlo_vac_fr(z, a.limit)
+            elif z.get("typ") == "uz":
+                wynik = zrodlo_uz(z, a.limit)
             elif z.get("typ") == "ar":
                 wynik = zrodlo_ar(z, a.limit)
             elif z.get("typ") == "nz":
