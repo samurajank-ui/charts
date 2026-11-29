@@ -73,6 +73,12 @@ for u in args:
     print("  CYTOWANE ADRESY:", q[:120])
     pdfy = sorted(set(re.findall(r"""[^"'\s<>()\\]+\.pdf""", r.text)))
     print(f"  PDF W TEKŚCIE ({len(pdfy)}):", pdfy[:40])
+    if len(pdfy) > 40:
+        from collections import Counter
+        print("  PDF wg katalogu:", Counter("/".join(x.split("/")[:2]) for x in pdfy).most_common(30))
+        if wzor:
+            print("  PDF pasujące do filtra:", [x for x in pdfy if wzor.search(x)][:60])
+    print("  HOSTY W TEKŚCIE:", sorted(set(re.findall(r"https?://([a-z0-9.\-]+)", r.text)))[:40])
     if wzor:
         for i, m in enumerate(wzor.finditer(r.text)):
             if i >= 15:
