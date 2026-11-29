@@ -23,7 +23,7 @@ for u in args:
     print("URL:", u)
     try:
         from urllib.parse import urlparse as _up
-        r = S.get(u, timeout=60, headers={"Referer": f"https://{_up(u).netloc}/", "Accept": "application/pdf,*/*"})
+        r = S.get(u, timeout=60, headers={"Referer": f"https://{_up(u).netloc}/", "Accept": "application/pdf,*/*", **({"X-Requested-With": "XMLHttpRequest"} if "anac.gob.ar/aip/" in u else {})})
     except Exception as e:  # noqa: BLE001
         print("BŁĄD:", e)
         continue
