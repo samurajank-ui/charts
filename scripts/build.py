@@ -25,7 +25,7 @@ import traceback
 import xml.etree.ElementTree as ET
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urljoin, urlparse, urldefrag
+from urllib.parse import unquote, urljoin, urlparse, urldefrag
 
 import logging
 import requests
@@ -208,14 +208,14 @@ def _wybierz_wydanie(url, html, filtr=None):
     for u, _t in linki:
         if filtr and not re.search(filtr, u):
             continue
-        m = DATA_W_URL.search(urlparse(u).path)
-        if not m:
-            continue
-        try:
-            d = dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-        except ValueError:
-            continue
-        if d <= dzis:
+        d = None
+        for m in DATA_W_URL.finditer(unquote(urlparse(u).path)):     # Tajwan: 'AMDT%2005-26_2026_10_29'
+            try:
+                d = dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+                break
+            except ValueError:
+                continue
+        if d and d <= dzis:
             kandydaci.append((d, u))
     if not kandydaci:
         return None
