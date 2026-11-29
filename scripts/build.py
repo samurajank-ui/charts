@@ -1375,10 +1375,11 @@ def main():
             + (f" | tekst karty bez MCDU: {next((cache[k['u']]['x'] for _, k in ss if isinstance(cache.get(k['u']), dict) and cache[k['u']].get('x')), '')[:300]!r}" if bez else "")
             + (f" | przykłady nazw ogólnych: {[(i, k['n'], k.get('o', '')[:35]) for i, k in zapas[:4]]}" if zapas else ""))
         # duplikaty: ten sam plik karty (nazwa pliku) kilka razy w jednym lotnisku = kilka wydań AIP naraz
-        dup = len(wsz) - len({(i, k["u"].rsplit("/", 1)[-1].split("?")[0]) for i, k in wsz})
+        pliki = Counter((i, k["u"].rsplit("/", 1)[-1].split("?")[0]) for i, k in wsz)
+        dup = len(wsz) - len(pliki)
         if dup > max(3, len(wsz) // 20):
-            log(f"   ! {z['id']}: {dup} powtórzonych plików kart (kilka wydań AIP?) np. "
-                f"{[k['u'] for i, k in wsz if sum(1 for j, q in wsz if j == i and q['u'].rsplit('/', 1)[-1] == k['u'].rsplit('/', 1)[-1]) > 1][:2]}")
+            przyk = [k["u"] for i, k in wsz if pliki[(i, k["u"].rsplit("/", 1)[-1].split("?")[0])] > 1][:2]
+            log(f"   ! {z['id']}: {dup} powtórzonych plików kart (kilka wydań AIP?) np. {przyk}")
 
     # pamięć podręczna procedur: tylko adresy z bieżącej bazy (stare cykle wypadają)
     aktualne = {k["u"] for l in wszystkie.values() for k in l["karty"]}
