@@ -901,6 +901,65 @@ def zrodlo_uz(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+def zrodlo_ec(cfg, limit=None):
+    """Ekwador: IFIS3 (ais.aviacioncivil.gob.ec/ifis3) – drzewo AIP; strona lotniska 'AD 2 SEGU' z listą kart
+    'AD 2 SEGU 28.4 RNAV SID 4 - RNAV BIVAN 1, USOGI 1 RWY 21' (karta to strona z podglądem)."""
+    baza = cfg.get("start", "https://www.ais.aviacioncivil.gob.ec/ifis3/")
+    r = get(baza, timeout=60)
+    log("  start ->", r.status_code, len(r.text), "B")
+    if not r.ok:
+        raise RuntimeError(f"IFIS EC: {r.status_code}")
+    _, linki = _linki(r.url, r.text)
+    rozdz = sorted({(u, m.group(1)) for u, _t in linki for m in [re.search(r"/aip/AD%202%20([A-Z]{4})$", u)] if m})
+    if limit:
+        rozdz = rozdz[:limit]
+    lotniska = {}
+
+    def jedno(arg):
+        u, icao = arg
+        try:
+            rr = get(u, timeout=60)
+        except Exception:  # noqa: BLE001
+            return icao, None
+        if not rr.ok:
+            return icao, None
+        soup = BeautifulSoup(rr.content, "lxml")
+        karty, byly = [], set()
+        for a in soup.find_all("a", href=True):
+            ku = urljoin(rr.url, a["href"]).split("#")[0]
+            if not re.search(rf"/aip/AD%202%20{icao}%20[\d.]+", ku) or ku in byly:
+                continue
+            byly.add(ku)
+            t = _czysc(a.get_text(" ", strip=True))
+            m = re.match(rf"^AD\s*2\s+{icao}\s+([\d._]+)\s*(.*)$", t)
+            kod, opis = (m.group(1).strip("_"), m.group(2)) if m else ("", t)
+            if not opis:
+                continue
+            kat = kategoria(opis)
+            k = {"n": ladna_nazwa(opis, kat), "o": t, "c": kat, "r": pasy(opis), "k": kod, "u": ku, "html": 1}
+            if kat in ("SID", "STAR"):
+                p = z_tekstu(opis.replace(",", " ")) or [re.sub(r"\s+", "", x) for x in re.findall(r"\b([A-Z]{3,5}\s?\d[A-Z]?)\b", opis)]
+                if p:
+                    k["p"] = sorted(set(p))
+            karty.append(k)
+        nazwa = ""
+        mt = soup.find(string=re.compile(rf"AD\s*2\s+{icao}\s*-\s*"))
+        if mt:
+            nazwa = re.sub(rf".*AD\s*2\s+{icao}\s*-\s*", "", str(mt)).strip().title()
+        return icao, {"icao": icao, "nazwa": nazwa, "miasto": "", "kraj": cfg["kraj"], "karty": karty}
+
+    with ThreadPoolExecutor(6) as ex:
+        for icao, w in ex.map(jedno, rozdz):
+            if w and w["karty"]:
+                w["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), _klucz_kodu("x " + k["k"].replace(".", " ")), k["n"]))
+                lotniska[icao] = w
+    log(f"    lotnisk: {len(lotniska)} z {len(rozdz)}, kart: {sum(len(l['karty']) for l in lotniska.values())}")
+    if not lotniska:
+        raise RuntimeError("IFIS EC: 0 kart")
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -1169,6 +1228,8 @@ def main():
                 wynik = zrodlo_faa(a.limit)
             elif z.get("typ") == "vac_fr":
                 wynik = zrodlo_vac_fr(z, a.limit)
+            elif z.get("typ") == "ec":
+                wynik = zrodlo_ec(z, a.limit)
             elif z.get("typ") == "uz":
                 wynik = zrodlo_uz(z, a.limit)
             elif z.get("typ") == "ar":
