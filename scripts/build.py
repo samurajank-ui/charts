@@ -913,6 +913,63 @@ def zrodlo_ar(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+_DK_SKROTY = [(r"\bAPDC\b", "Aircraft Parking/Docking Chart"), (r"\bADC\b", "Aerodrome Chart"),
+              (r"\bGMC\b", "Ground Movement Chart"), (r"\bVAC\b", "Visual Approach Chart"),
+              (r"\bIAC\b", "Instrument Approach Chart"), (r"\bAOC\b", "Aerodrome Obstacle Chart"),
+              (r"\bPATC\b", "Precision Approach Terrain Chart"), (r"\bARC\b", "Area Chart"),
+              (r"\bMRVA\b|\bATCSMAC\b", "ATC Surveillance Minimum Altitude Chart")]
+
+
+def zrodlo_dk(cfg, limit=None):
+    """Dania (Naviair AIM): API drzewa plików /umbraco/api/naviairapi/getsearch -> węzły
+    {name: 'EK_AD_2_EKCH_ADC_en.pdf', title: '02. EKCH ADC', href: '/media/files/.../...pdf', publishAt}."""
+    baza = cfg.get("start", "https://aim.naviair.dk/")
+    teraz = dt.datetime.now(dt.timezone.utc).isoformat()
+    wezly, skip = [], 0
+    while True:
+        r = get(urljoin(baza, "/umbraco/api/naviairapi/getsearch"), params={"criterion": cfg.get("szukaj", "EK_AD_"), "skip": skip, "take": 200}, timeout=60)
+        js = r.json()
+        nowe = js.get("nodes") or []
+        wezly += nowe
+        skip += len(nowe)
+        if not nowe or skip >= int(js.get("total") or 0) or skip > 20000:
+            break
+    log(f"  węzłów: {len(wezly)} (total {js.get('total')})")
+    najnowsze = {}
+    for w in wezly:
+        m = re.match(r"^EK_AD_([234])_(EK[A-Z]{2})_(.*?)_en\.pdf$", w.get("name") or "", re.I)
+        if not m or w.get("isDir") or not w.get("href"):
+            continue
+        if (w.get("publishAt") or "") > teraz:          # wersja przyszła (AIRAC jeszcze nie obowiązuje)
+            continue
+        klucz = (m.group(2).upper(), m.group(3).upper())
+        if klucz not in najnowsze or (w.get("publishAt") or "") > (najnowsze[klucz].get("publishAt") or ""):
+            najnowsze[klucz] = w
+    lotniska = {}
+    for (icao, typ), w in najnowsze.items():
+        if icao[:2] not in cfg["prefiksy"]:
+            continue
+        opis = re.sub(rf"^\s*\d+\.\s*|\bAD\s*[234]\b|\b{icao}\b", " ", w.get("title") or typ.replace("_", " "))
+        opis = _czysc(re.sub(r"\s+", " ", opis)).strip(" -")
+        if re.fullmatch(r"(?i)text|tekst", opis):
+            opis = "AD 2 Text"
+        pelny = opis
+        for wz, za in _DK_SKROTY:
+            pelny = re.sub(wz, za, pelny)
+        kat = kategoria(pelny)
+        k = {"n": ladna_nazwa(pelny, kat), "o": w.get("title") or "", "c": kat, "r": pasy(pelny), "k": "", "u": urljoin(baza, w["href"])}
+        lotniska.setdefault(icao, {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": []})["karty"].append(k)
+    for l in lotniska.values():
+        l["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["n"]))
+    if limit:
+        lotniska = dict(sorted(lotniska.items())[:limit])
+    log(f"    lotnisk: {len(lotniska)}, kart: {sum(len(l['karty']) for l in lotniska.values())}")
+    if not lotniska:
+        raise RuntimeError("AIM DK: 0 kart")
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_uz(cfg, limit=None):
     """Uzbekistan: uzaeronavigation.com/ais – drzewo AIP, karta to <a onclick="FileView('/media/file/...pdf')">tytuł</a>,
     ICAO w nazwie pliku (np. 10_utst16_17_18_19.pdf)."""
@@ -1322,6 +1379,8 @@ def main():
                 wynik = zrodlo_vac_fr(z, a.limit)
             elif z.get("typ") == "ec":
                 wynik = zrodlo_ec(z, a.limit)
+            elif z.get("typ") == "dk":
+                wynik = zrodlo_dk(z, a.limit)
             elif z.get("typ") == "uz":
                 wynik = zrodlo_uz(z, a.limit)
             elif z.get("typ") == "ar":
