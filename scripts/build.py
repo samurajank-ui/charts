@@ -790,6 +790,77 @@ def zrodlo_nz(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+_AR_RODZAJ = [
+    (r"aproximaci[oó]n por instrumentos", "APP", "Instrument Approach Chart"),
+    (r"salida normalizada|salidas? por instrumentos|\bSID\b", "SID", "SID"),
+    (r"llegada normalizada|llegadas? por instrumentos|\bSTAR\b", "STAR", "STAR"),
+    (r"estacionamiento y atraque", "GND", "Parking/Docking Chart"),
+    (r"movimiento en (la )?superficie|movimientos? en tierra", "GND", "Ground Movement Chart"),
+    (r"plano de a[eé]r[oó]dromo", "GND", "Aerodrome Chart"),
+    (r"obst[aá]culos.*Tipo A", "REF", "Aerodrome Obstacle Chart Type A"),
+    (r"obst[aá]culos.*Tipo B", "REF", "Aerodrome Obstacle Chart Type B"),
+    (r"obst[aá]culos", "REF", "Aerodrome Obstacle Chart"),
+    (r"terreno para aproximaciones de precisi[oó]n", "REF", "Precision Approach Terrain Chart"),
+    (r"aproximaci[oó]n visual", "REF", "Visual Approach Chart"),
+    (r"altitud m[ií]nima.*vigilancia|radar", "REF", "ATC Surveillance Minimum Altitude Chart"),
+    (r"[aá]rea", "REF", "Area Chart"),
+    (r"Datos del AD", "REF", "Aerodrome Data (AD 2 text)"),
+]
+
+
+def zrodlo_ar(cfg, limit=None):
+    """Argentina: ais.anac.gob.ar/aip/ad (tabela ładowana AJAX-em) – wiersz 'SAAC-AD-2.A Cartas ... - Plano de aeródromo',
+    w drugiej kolumnie wersje (link /descarga/... z datą); biorę najnowszą obowiązującą."""
+    r = get(cfg.get("start", "https://ais.anac.gob.ar/aip/ad"), timeout=120,
+            headers={"X-Requested-With": "XMLHttpRequest", "Referer": "https://ais.anac.gob.ar/aip"})
+    log("  start ->", r.status_code, len(r.text), "B")
+    if not r.ok or len(r.text) < 10000:
+        raise RuntimeError(f"AIP Argentyna: {r.status_code}, {len(r.text)} B")
+    mies = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
+    dzis = dt.date.today()
+    lotniska = {}
+    for tr in BeautifulSoup(r.content, "lxml").find_all("tr"):
+        td = tr.find_all("td")
+        if len(td) < 2:
+            continue
+        opis = _czysc(td[0].get_text(" ", strip=True))
+        m = re.match(r"^([A-Z]{4})-AD-2\.(\w+)\s+(.*)$", opis)
+        if not m or m.group(1)[:2] not in cfg["prefiksy"]:
+            continue
+        icao, kod, reszta = m.groups()
+        wersje = []
+        for a in td[1].find_all("a", href=True):
+            md = re.search(r"(\d{2})-([A-Z][a-z]{2})-(\d{2})", a.get_text(" ", strip=True))
+            if md and md.group(2) in mies:
+                d = dt.date(2000 + int(md.group(3)), mies[md.group(2)], int(md.group(1)))
+                wersje.append((d, urljoin(r.url, a["href"])))
+        obow = [w for w in wersje if w[0] <= dzis]
+        if not obow:
+            continue
+        u = max(obow)[1]
+        kat, nazwa = "REF", None
+        for wz, k, n in _AR_RODZAJ:
+            if re.search(wz, reszta, re.I):
+                kat, nazwa = k, n
+                break
+        if not nazwa:
+            nazwa = reszta.split(" - ")[-1].strip() or reszta
+        l = lotniska.setdefault(icao, {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": []})
+        if kod == "0":
+            md = re.search(r"Datos del AD\s+(.*)$", reszta)
+            l["nazwa"] = md.group(1).strip().title() if md else ""
+        l["karty"].append({"n": nazwa, "o": reszta, "c": kat, "r": pasy(reszta), "k": f"AD 2.{kod}", "u": u})
+    for l in lotniska.values():
+        l["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["k"], k["n"]))
+    if limit:
+        lotniska = dict(sorted(lotniska.items())[:limit])
+    log(f"    lotnisk: {len(lotniska)}, kart: {sum(len(l['karty']) for l in lotniska.values())}")
+    if not lotniska:
+        raise RuntimeError("AIP Argentyna: 0 kart")
+    d0 = airac(dzis)[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -1058,6 +1129,8 @@ def main():
                 wynik = zrodlo_faa(a.limit)
             elif z.get("typ") == "vac_fr":
                 wynik = zrodlo_vac_fr(z, a.limit)
+            elif z.get("typ") == "ar":
+                wynik = zrodlo_ar(z, a.limit)
             elif z.get("typ") == "nz":
                 wynik = zrodlo_nz(z, a.limit)
             elif z.get("typ") == "statyczne":

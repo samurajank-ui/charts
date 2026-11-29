@@ -38,5 +38,6 @@
   {"id": "TW", "nazwa": "CAA eAIP (Tajwan)", "kraj": "TW", "prefiksy": ["RC"], "jezyki": ["en"], "start": "https://ais.caa.gov.tw/eaip/", "filtr_wydania": "index.html"},
   {"id": "NZ", "nazwa": "AIP New Zealand (Nowa Zelandia)", "kraj": "NZ", "prefiksy": ["NZ"], "typ": "nz", "start": "https://www.aip.net.nz/"},
   {"id": "BR", "nazwa": "DECEA eAIP (Brazylia)", "kraj": "BR", "prefiksy": ["SB", "SD", "SN", "SS", "SW", "SJ", "SI", "SO", "SR", "SU"], "jezyki": ["en"], "start": "https://aisweb.decea.mil.br/eaip/", "max_sekund": 600, "max_stron": 2500},
+  {"id": "AR", "nazwa": "ANAC AIP (Argentyna)", "kraj": "AR", "prefiksy": ["SA"], "typ": "ar", "start": "https://ais.anac.gob.ar/aip/ad"},
   {"id": "NO", "nazwa": "Avinor eAIP (Norwegia)", "kraj": "NO", "prefiksy": ["EN"], "jezyki": ["no", "nb"], "start": "https://aim-prod.avinor.no/no/AIP/"}
 ]
