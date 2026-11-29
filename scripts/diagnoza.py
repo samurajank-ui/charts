@@ -22,7 +22,8 @@ for u in args:
     print("=" * 100)
     print("URL:", u)
     try:
-        r = S.get(u, timeout=60)
+        from urllib.parse import urlparse as _up
+        r = S.get(u, timeout=60, headers={"Referer": f"https://{_up(u).netloc}/", "Accept": "application/pdf,*/*"})
     except Exception as e:  # noqa: BLE001
         print("BŁĄD:", e)
         continue
