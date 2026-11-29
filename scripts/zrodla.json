@@ -41,5 +41,6 @@
   {"id": "AR", "nazwa": "ANAC AIP (Argentyna)", "kraj": "AR", "prefiksy": ["SA"], "typ": "ar", "start": "https://ais.anac.gob.ar/aip/ad"},
   {"id": "UZ", "nazwa": "Uzaeronavigation AIP (Uzbekistan)", "kraj": "UZ", "prefiksy": ["UT"], "typ": "uz", "start": "https://uzaeronavigation.com/ais/"},
   {"id": "EC", "nazwa": "DGAC IFIS AIP (Ekwador)", "kraj": "EC", "prefiksy": ["SE"], "typ": "ec", "start": "https://www.ais.aviacioncivil.gob.ec/ifis3/"},
+  {"id": "AE", "nazwa": "GCAA eAIP (Zjednoczone Emiraty Arabskie)", "kraj": "AE", "prefiksy": ["OM"], "start": "https://www.gcaa.gov.ae/en/ais/AIPHtmlFiles/AIP/Current/UAE_AIP.html", "wydanie_link": "AIRACs/[^/]+/html/index-en-GB\\.html$"},
   {"id": "NO", "nazwa": "Avinor eAIP (Norwegia)", "kraj": "NO", "prefiksy": ["EN"], "jezyki": ["no", "nb"], "start": "https://aim-prod.avinor.no/no/AIP/"}
 ]

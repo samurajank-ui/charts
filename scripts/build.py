@@ -253,6 +253,14 @@ def zrodlo_eaip(cfg, limit=None):
     r = get(start)
     log("  start", start, "->", r.status_code, r.url)
     wydanie = _wybierz_wydanie(r.url, r.text, cfg.get("filtr_wydania"))
+    if not wydanie and cfg.get("wydanie_link"):
+        # ZEA: pakiety bez dat w adresie (AIRACs/2026-P12/...), najnowszy jest pierwszy na liście
+        _, lk = _linki(r.url, r.text)
+        for u_, _t in lk:
+            if re.search(cfg["wydanie_link"], u_):
+                wydanie = (dt.date.today(), u_)
+                log(f"    wydanie (pierwszy link): {u_}")
+                break
     if not wydanie:
         # Brazylia: lista wydań w skrypcie strony: var amdts = [{"effective": {...}, "dir": "20-2026_2026_10_01"}, ...]
         ma = re.search(r"var\s+amdts\s*=\s*(\[.*?\])\s*;", r.text, re.S)
