@@ -945,6 +945,35 @@ def zrodlo_ec(cfg, limit=None):
             return icao, None
         soup = BeautifulSoup(rr.content, "lxml")
         karty, byly = [], set()
+        pozycje = []                                   # (tekst, adres, kod, opis)
+        # opisy z drzewa spisu (zawierają nazwy procedur, np. „RNAV SID 4 - RNAV BIVAN 1, USOGI 1 RWY 21”)
+        z_drzewa = {}
+        for a in soup.find_all("a", href=True):
+            m = re.match(rf"^AD\s*2\s+{icao}\s+([\d.]+)_?\s+(.+)$", _czysc(a.get_text(" ", strip=True)))
+            if m and re.search(rf"/aip/AD%202%20{icao}%20", a["href"]):
+                z_drzewa[m.group(1)] = m.group(2)
+        # 1) tabela AD 2.24 „Cartas relativas al aeródromo”: opis | AD 2 SEQM 28.3-1 -> obraz /aip/download/s/...
+        bazy = set()
+        for tr in soup.find_all("tr"):
+            tds = [_czysc(td.get_text(" ", strip=True)) for td in tr.find_all("td")]
+            if len(tds) < 2:
+                continue
+            m = re.match(rf"^AD\s*2\s+{icao}\s+([\d.]+(?:-\d+)?)$", tds[-1])
+            if not m:
+                continue
+            kod = m.group(1)
+            opis = re.sub(r"[.…_\s]+$", "", tds[0]).strip()
+            if not opis:
+                continue
+            if kod.split("-")[0] in z_drzewa and not re.match(r"(?i)tabla", opis):
+                opis = z_drzewa[kod.split("-")[0]]
+            ku = urljoin(rr.url, f"/ifis3/aip/download/s/AD%202%20{icao}%20{kod}?inline=true")
+            if ku in byly:
+                continue
+            byly.add(ku)
+            bazy.add(kod.split("-")[0])
+            pozycje.append((f"AD 2 {icao} {kod} {opis}", ku, kod, opis))
+        # 2) karty w drzewie spisu (strony z podglądem) – tylko te, których nie ma w tabeli
         for a in soup.find_all("a", href=True):
             ku = urljoin(rr.url, a["href"]).split("#")[0]
             if not re.search(rf"/aip/AD%202%20{icao}%20[\d.]+", ku) or ku in byly:
@@ -953,8 +982,13 @@ def zrodlo_ec(cfg, limit=None):
             t = _czysc(a.get_text(" ", strip=True))
             m = re.match(rf"^AD\s*2\s+{icao}\s+([\d._]+)\s*(.*)$", t)
             kod, opis = (m.group(1).strip("_"), m.group(2)) if m else ("", t)
-            if not opis:
+            if not opis or kod in bazy:
                 continue
+            pozycje.append((t, ku, kod, opis))
+        for t, ku, kod, opis in pozycje:
+            if re.match(r"(?i)tabla\s+de\s+procedimiento", opis):
+                opis = re.sub(r"(?i)^tabla\s+de\s+procedimiento\s*-?\s*(ruta\s+de\s+(salida|llegada)\s+)?", "", opis) + " (tabla)"
+            opis = re.sub(r"(?i)^carta\s+de\s+(salida|llegada)\s+normalizada\s*-\s*vuelo\s+por\s+instrumentos\s*-\s*(OACI\s*-\s*)?", "", opis)
             kat = kategoria(opis)
             n = ladna_nazwa(opis, kat)
             for wz, k_, n_ in _AR_RODZAJ:            # nazwy hiszpańskie (jak w Argentynie)
@@ -964,6 +998,7 @@ def zrodlo_ec(cfg, limit=None):
             k = {"n": n, "o": t, "c": kat, "r": pasy(opis), "k": kod, "u": ku, "html": 1}
             if kat in ("SID", "STAR"):
                 p = z_tekstu(opis.replace(",", " ")) or [re.sub(r"\s+", "", x) for x in re.findall(r"\b([A-Z]{3,5}\s?\d[A-Z]?)\b", opis)]
+                p = [x for x in p if not re.match(r"^(SID|STAR|RNAV|RWY)\d", x)]
                 if p:
                     k["p"] = sorted(set(p))
             karty.append(k)
