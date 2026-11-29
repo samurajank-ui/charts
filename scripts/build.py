@@ -723,6 +723,8 @@ def zrodlo_lista_pdf(cfg, limit=None):
 # ---------------------------------------------------------------- procedury SID/STAR z PDF
 CACHE = os.path.join(ROOT, "cache", "procedury.json")
 MINUT_PDF = 55          # czas na czytanie PDF w jednym przebiegu (po zebraniu list kart ze wszystkich krajów)
+START_SKRYPTU = time.time()
+MAKS_MINUT_RAZEM = 95   # limit zadania w GitHub Actions to 120 min – zostaw zapas na zapis i publikację
 KONIEC_PDF = time.time() + MINUT_PDF * 60
 
 
@@ -742,7 +744,8 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
     """Czyta nagłówek każdej karty PDF: tytuł jak w Navigraph (np. 'ILS Z RWY 33'), kategoria, procedury MCDU.
     tylko_procedury=True (FAA): czyta tylko SID/STAR i bierze z nich wyłącznie oznaczenia MCDU."""
     global KONIEC_PDF
-    KONIEC_PDF = time.time() + MINUT_PDF * 60
+    KONIEC_PDF = min(time.time() + MINUT_PDF * 60, START_SKRYPTU + MAKS_MINUT_RAZEM * 60)
+    log(f"    czas na PDF: {int((KONIEC_PDF - time.time()) / 60)} min (od startu minęło {int((time.time() - START_SKRYPTU) / 60)} min)")
     faa = lambda k: tylko_procedury or k.get("_faa")  # noqa: E731
     zadania = [k for l in lotniska.values() for k in l["karty"] if (not faa(k) or k["c"] in ("SID", "STAR")) and not k.get("html") and not k.get("staly")]
     faa_url = {k["u"] for k in zadania if faa(k)}
