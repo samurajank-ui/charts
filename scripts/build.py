@@ -294,6 +294,8 @@ def zrodlo_eaip(cfg, limit=None):
     if not zakres:
         m = DATA_W_URL.search(url0)
         zakres = url0[: url0.find("/", m.end()) + 1] if m and "/" in url0[m.end():] else f"{urlparse(url0).scheme}://{urlparse(url0).netloc}/"
+    if cfg.get("zakres_z_wydania") and "/html/" in url0:
+        zakres = url0.rsplit("/html/", 1)[0] + "/"       # ZEA: tylko bieżący pakiet
     zakres = zakres.replace(" ", "%20")
     log("    zakres crawla:", zakres)
 
