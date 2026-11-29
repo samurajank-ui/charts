@@ -561,6 +561,36 @@ def zrodlo_vac_fr(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+def zrodlo_vfrmanual_cz(cfg, limit=None):
+    """Czechy: VFR Manual (ŘLP) – wszystkie lotniska VFR, SLZ i lądowiska. Lista na gen_1_en.html,
+    każde lotnisko: pdf/ad-{kod}_map_en.pdf (VOC + ADC) i opcjonalnie pdf/ad-{kod}_text_en.pdf."""
+    baza = cfg.get("start", "https://aim.rlp.cz/vfrmanual/actual/")
+    r = get(baza + "gen_1_en.html")
+    log("  start", r.url, "->", r.status_code, len(r.text), "B")
+    if not r.ok:
+        raise RuntimeError(f"Brak listy VFR Manual ({r.status_code})")
+    s = BeautifulSoup(r.content, "lxml")
+    lotniska = {}
+    for a in s.find_all("a", href=True):
+        m = re.match(r"^(lk[a-z]{2,4})_text_en\.html$", a["href"].split("/")[-1])
+        if not m:
+            continue
+        kod = m.group(1).upper()
+        if kod in lotniska:
+            continue
+        nazwa = re.sub(rf"^{kod}\s*[–-]?\s*", "", a.get_text(" ", strip=True)).strip()
+        lotniska[kod] = {"icao": kod, "nazwa": nazwa, "miasto": "", "kraj": cfg["kraj"], "karty": [
+            {"n": "Visual Operation Chart / Aerodrome Chart", "o": "VOC/ADC", "c": "REF", "r": [], "k": "VOC",
+             "u": f"{baza}pdf/ad-{m.group(1)}_map_en.pdf"}]}
+        if limit and len(lotniska) >= limit:
+            break
+    log(f"    w VFR Manual: {len(lotniska)} lotnisk, np. {list(lotniska)[:8]}")
+    if not lotniska:
+        raise RuntimeError("Pusta lista VFR Manual")
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -816,6 +846,8 @@ def main():
                 wynik = zrodlo_faa(a.limit)
             elif z.get("typ") == "vac_fr":
                 wynik = zrodlo_vac_fr(z, a.limit)
+            elif z.get("typ") == "vfrmanual_cz":
+                wynik = zrodlo_vfrmanual_cz(z, a.limit)
             elif z.get("typ") == "lista_pdf":
                 wynik = zrodlo_lista_pdf(z, a.limit)
             else:
