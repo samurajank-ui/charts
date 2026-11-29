@@ -271,6 +271,8 @@ def zrodlo_eaip(cfg, limit=None):
     log("    zakres crawla:", zakres)
 
     kolejka, widziane, ad2 = deque([url0]), {url0}, {}
+    wzor_pdf = re.compile(cfg["wzor_pdf"]) if cfg.get("wzor_pdf") else None
+    pdfy = {}            # Islandia: karty jako bezpośrednie PDF (bez stron AD 2 w HTML)
     stron, t0 = 0, time.time()
     budzet = cfg.get("max_sekund", 300)
 
@@ -309,6 +311,11 @@ def zrodlo_eaip(cfg, limit=None):
                                 lst.append(v)
                         continue
                     path = urlparse(v).path.lower()
+                    if wzor_pdf and path.endswith(".pdf"):
+                        mp = wzor_pdf.search(v)
+                        if mp and mp.group("icao")[:2] in prefiksy:
+                            pdfy.setdefault(mp.group("icao"), {})[v] = mp.groupdict()
+                        continue
                     if re.search(r"\.(pdf|png|jpe?g|gif|css|zip|xml|docx?|xlsx?)$", path) or re.search(r"(jquery|knockout|split|bootstrap)[^/]*\.js$", path):
                         continue
                     if re.search(r"(gen|enr)[\s_\-.]*\d", path) and not re.search(r"menu|toc|index|frame", path):
@@ -316,6 +323,10 @@ def zrodlo_eaip(cfg, limit=None):
                     if not _jezyk_ok(v):
                         continue
                     kolejka.append(v)
+    if pdfy and not ad2:
+        log(f"    przejrzano {stron} stron, znaleziono PDF kart dla {len(pdfy)} lotnisk")
+        return {"cykl": airac(dt.date.fromisoformat(od))[1] if od else airac(dt.date.today())[1], "od": od,
+                "lotniska": _lotniska_z_pdf(pdfy, cfg, limit)}
     if not ad2:
         log("    przykładowe linki:", sorted(widziane)[:25])
     log(f"    przejrzano {stron} stron, znaleziono AD 2 dla {len(ad2)} lotnisk")
@@ -333,6 +344,37 @@ def zrodlo_eaip(cfg, limit=None):
                 wynik["kraj"] = cfg["kraj"]
                 lotniska[icao] = wynik
     return {"cykl": airac(dt.date.fromisoformat(od))[1] if od else airac(dt.date.today())[1], "od": od, "lotniska": lotniska}
+
+
+_CZESC = {"5": "STAR", "6": "APP", "7": "SID"}
+
+
+def _lotniska_z_pdf(pdfy, cfg, limit=None):
+    """Karty z samych nazw plików PDF, np. BIAR_6_RNP_Y_RWY_19.pdf -> APP 'RNP Y RWY 19'."""
+    lotniska = {}
+    for icao in sorted(pdfy)[: limit or None]:
+        karty = []
+        for u, g in sorted(pdfy[icao].items()):
+            opis = re.sub(r"[_]+", " ", g.get("opis") or "").strip()
+            opis = re.sub(r"\bRWY ?(\d)", r"RWY \1", opis)
+            opis = re.sub(r"\bCAT-([A-D])", r"CAT \1", opis)
+            kat = _CZESC.get(g.get("czesc") or "") or kategoria(opis)
+            if re.search(r"coding|tables|wpt|waypoint", opis, re.I):
+                kat = "REF"
+            n = ladna_nazwa(opis, kat) if kat in ("APP", "GND", "REF") else (opis if re.search(rf"\b{kat}\b", opis) else f"{kat} {opis}")
+            if smieciowa(n):
+                n = opis or ZAPASOWE[kat]
+            if kat == "APP":
+                cat = re.findall(r"CAT ([A-D])", opis)
+                if cat:
+                    n += f" (CAT {'/'.join(cat)})"
+                if re.search(r"\bAR\b", opis) and "AR" not in n:
+                    n += " (AR)"
+            n = re.sub(r"\bRNAV WPT\b", "RNAV Waypoints", n)
+            karty.append({"n": n, "o": opis, "c": kat, "r": pasy(opis), "k": f"{g.get('czesc') or ''}", "u": u})
+        karty.sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["n"]))
+        lotniska[icao] = {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": karty}
+    return lotniska
 
 
 def _karty_wiele(icao, adresy):
@@ -541,7 +583,7 @@ MINUT_PDF = 55          # czas na czytanie PDF w jednym przebiegu (po zebraniu l
 KONIEC_PDF = time.time() + MINUT_PDF * 60
 
 
-WERSJA_ANALIZY = 7   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
+WERSJA_ANALIZY = 8   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
 ZAPASOWE = {"GND": "Aerodrome Chart", "APP": "Instrument Approach Chart", "SID": "SID", "STAR": "STAR", "REF": "Reference Chart"}
 
 
@@ -571,7 +613,7 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
         if w.get("v") == WERSJA_ANALIZY:
             return True
         # starsze wersje (bez fontTools / dekodowania '/MT'): zostaw udane odczyty, ponów te bez wyniku
-        return w.get("v") in (2, 3, 4, 5, 6) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
+        return w.get("v") in (2, 3, 4, 5, 6, 7) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
     # kolejność: SID/STAR najpierw, potem nigdy nieczytane, potem odświeżanie; kraje wymieszane losowo
     import random
     los = random.Random(time.time())

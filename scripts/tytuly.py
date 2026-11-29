@@ -123,6 +123,9 @@ def analiza(tekst: str, kat: str) -> dict:
         kk = "SID"
     elif re.search(r"STANDARD\s+(INSTRUMENT\s+)?ARRIVAL\s+CHART|\bSTAR\b.{0,20}CHART|CARTE\s+D.ARRIV[EÉ]E", T):
         kk = "STAR"
+    elif kat in ("REF", "GND") and re.search(r"\(ACFT\s+CAT\s+A|INSTRUMENT\s+APPROACH|MISSED\s+APPROACH", T) \
+            and _APP.search(T[:1500]) and not re.search(r"AERODROME\s+CHART|PARKING|OBSTACLE\s+CHART", T[:600]):
+        kk = "APP"           # Węgry: nagłówek IAC rozbity, ale tytuł 'NDB RWY 17L' i '(ACFT CAT A, B, C, D)' są
     elif kat in ("REF", "GND") and re.search(r"STANDARD\s+INSTRUMENT\s+DEPARTURE", T):
         kk = "SID"           # Portugalia: tabele SID bez słowa 'CHART'
     elif kat in ("REF", "GND") and re.search(r"STANDARD\s+(INSTRUMENT\s+)?ARRIVAL|\bSTAR\s+RNAV", T):
