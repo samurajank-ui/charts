@@ -73,6 +73,11 @@ for u in args:
     print("  CYTOWANE ADRESY:", q[:120])
     pdfy = sorted(set(re.findall(r"""[^"'\s<>()\\]+\.pdf""", r.text)))
     print(f"  PDF W TEKŚCIE ({len(pdfy)}):", pdfy[:40])
+    if wzor:
+        for i, m in enumerate(wzor.finditer(r.text)):
+            if i >= 15:
+                break
+            print("  SUROWE ...", r.text[max(0, m.start() - 250): m.end() + 250].replace("\n", " "))
     for sc in s.find_all("script", src=True):
         print("  SCRIPT:", urljoin(r.url, sc["src"]))
     print("TEXT:", re.sub(r"\s+", " ", s.get_text(" ", strip=True))[:1200])
