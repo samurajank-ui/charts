@@ -784,8 +784,10 @@ def zrodlo_nz(cfg, limit=None):
         czesci = sciezka.split("/")
         folder = czesci[2].split("-", 1)[-1] if len(czesci) > 2 else ""
         u = "https://www.aip.net.nz/files/" + "/".join(quote(c) for c in czesci[:-2]) + "/" + quote(plik)
-        nazwa = re.sub(r"\s+", " ", nazwa).strip()
+        nazwa = re.sub(r"\\u0026", "&", re.sub(r"\s+", " ", nazwa)).strip()
         nazwa = re.sub(rf"^[A-Z .'/-]*?\b{icao}\b\s*[-–]?\s*", "", nazwa).strip() or nazwa
+        nazwa = re.sub(r"^[A-Z][A-Za-z .'/()]{1,40}?\s+-\s+", "", nazwa).strip() or nazwa   # 'Ardmore - SID RWY 21' -> 'SID RWY 21'
+        nazwa = re.sub(r"\s*\(\d+\)\s*(&\s*\(\d+\))?\s*$", "", nazwa).strip() or nazwa          # '(1) & (2)' – numery stron
         kat = kategoria(nazwa)
         if kat == "REF" and folder in _NZ_FOLDER and not re.search(r"noise|arrival.?departure|operational|data|apron", nazwa, re.I):
             kat = _NZ_FOLDER[folder]
