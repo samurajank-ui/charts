@@ -38,5 +38,6 @@
   {"id": "NI", "nazwa": "COCESNA eAIP (Nikaragua)", "kraj": "NI", "prefiksy": ["MN"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMN/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMN/"},
   {"id": "SV", "nazwa": "COCESNA eAIP (Salwador)", "kraj": "SV", "prefiksy": ["MS"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMS/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMS/"},
   {"id": "BZ", "nazwa": "COCESNA eAIP (Belize)", "kraj": "BZ", "prefiksy": ["MZ"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMZ/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMZ/"},
+  {"id": "TW", "nazwa": "CAA eAIP (Tajwan)", "kraj": "TW", "prefiksy": ["RC"], "start": "https://ais.caa.gov.tw/eaip/", "zakres": "https://ais.caa.gov.tw/eaip/"},
   {"id": "NO", "nazwa": "Avinor eAIP (Norwegia)", "kraj": "NO", "prefiksy": ["EN"], "jezyki": ["no", "nb"], "start": "https://aim-prod.avinor.no/no/AIP/"}
 ]
