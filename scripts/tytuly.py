@@ -75,6 +75,10 @@ def tekst_pdf(dane: bytes, stron=2, ocr=False) -> str:
     # czcionki bez mapy znaków (Francja): glify '/MT53' to kody ASCII -> '5'
     if tekst.count("/MT") > 20:
         tekst = re.sub(r"/MT(\d{2,3})", lambda m: chr(int(m.group(1))) if 32 <= int(m.group(1)) < 256 else " ", tekst)
+    # czcionka z kodami przesuniętymi o 29 (Albania: '513\x035:<' = 'RNP RWY', spacja jako \x03)
+    if len(re.findall(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", tekst)) > 20:
+        tekst = re.sub(r"[\x01-\x09\x0b-\x1f\x21-\x5f]*[\x01-\x08\x0b\x0c\x0e-\x1f][\x01-\x09\x0b-\x1f\x21-\x5f]*",
+                       lambda m: "".join(chr(ord(c) + 29) for c in m.group(0)), tekst)
     # mało tekstu (napisy zapisane jako grafika) -> rozpoznawanie tekstu z obrazu pierwszej strony
     if ocr and len(re.findall(r"[A-Z]{5}", tekst.upper())) < 3:
         tekst += "\n" + _ocr(dane)
