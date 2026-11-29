@@ -34,7 +34,7 @@ from bs4 import BeautifulSoup
 logging.getLogger("pypdf").setLevel(logging.ERROR)   # ostrzeżenia o czcionkach zalewały log
 
 sys.path.insert(0, os.path.dirname(__file__))
-from procedury import z_nazwy_faa  # noqa: E402
+from procedury import z_nazwy_faa, z_tekstu  # noqa: E402
 from tytuly import _ocr, analiza, tekst_pdf  # noqa: E402
 from kategorie import FAA, KOLEJNOSC, kategoria, ladna_nazwa, pasy, z_kodu, z_nazwy_pliku  # noqa: E402
 
@@ -591,6 +591,99 @@ def zrodlo_vfrmanual_cz(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+def _dfs_linki(url):
+    """Podrozdziały (chapter) i strony (pages) z jednej strony drzewa AIP DFS: [(url, tekst)]."""
+    try:
+        r = get(url)
+    except Exception:  # noqa: BLE001
+        return []
+    if not r.ok:
+        return []
+    out, byly = [], set()
+    for a in BeautifulSoup(r.content, "lxml").find_all("a", href=True):
+        u = urljoin(r.url, a["href"]).split("#")[0]
+        if ("/chapter/" not in u and "/pages/" not in u) or u in byly or u == r.url:
+            continue
+        byly.add(u)
+        t = re.sub(r"\s*»\s*$", "", a.get_text(" ", strip=True))
+        polowa = len(t) // 2
+        if len(t) > 3 and t[:polowa].strip() == t[polowa:].strip():
+            t = t[:polowa].strip()            # tytuł po niemiecku i angielsku jest często identyczny
+        out.append((u, t))
+    return out
+
+
+_DFS_TABELA = [(r"TABULAR\s+DESCRIPTION", "Tabular Description"), (r"FAS\s+DATA\s+BLOCK", "FAS Data Block"),
+               (r"(DEPARTURE|ARRIVAL)\s+ROUTES", "Route Description"), (r"CODING", "Coding Table")]
+
+
+def _dfs_karta(tytul, icao, u):
+    m = re.match(rf"^\s*(?:AD\s*2\s+)?{icao}\s+([\d]+(?:-[\dA-Z]+)*)\s*(.*)$", tytul)
+    kod, opis = (m.group(1), m.group(2).strip()) if m else ("", tytul)
+    opis = re.sub(rf"^\s*{icao}\s*$", "", opis).strip(" -")
+    if not opis:
+        return None if not kod.startswith("1-1") else {
+            "n": "Aerodrome Data (AD 2 text)", "o": tytul, "c": "REF", "r": [], "k": kod, "u": u}
+    kat = kategoria(opis)
+    for wz, dop in _DFS_TABELA:
+        if re.search(wz, opis, re.I) and kat in ("SID", "STAR", "APP"):
+            baza = ladna_nazwa(re.sub(r"STANDARD\s+INSTRUMENT\s+(DEPARTURE|ARRIVAL)\s+ROUTES|INSTRUMENT\s+APPROACH\s+PROCEDURE|"
+                                      + wz, " ", opis, flags=re.I), kat)
+            return {"n": f"{baza} – {dop}", "o": opis, "c": "REF", "r": pasy(opis), "k": kod, "u": u}
+    k = {"n": ladna_nazwa(opis, kat), "o": opis, "c": kat, "r": pasy(opis), "k": kod, "u": u}
+    if kat in ("SID", "STAR"):
+        p = z_tekstu(opis)
+        if p:
+            k["p"] = p
+    return k
+
+
+def zrodlo_dfs(cfg, limit=None):
+    """Niemcy: AIP IFR/VFR DFS (aip.dfs.de) – drzewo stron HTML; każda karta to strona z obrazem.
+    Nazwy i oznaczenia procedur biorę z tytułów stron (np. 'AD 2 EDDB 3-1-1 STANDARD ARRIVAL CHART ... ATGUP 1A')."""
+    r = get(cfg["start"])
+    log("  start", cfg["start"], "->", r.status_code, r.url)
+    korzen = _dfs_linki(r.url)
+    ad = [u for u, t in korzen if re.match(r"^AD\b", t) and re.search(r"Aerodromes|Flugpl", t)]
+    if not ad:
+        raise RuntimeError("Brak rozdziału AD")
+    # IFR: 'AD 2 Flugplätze'; VFR: rozdziały literowe 'A', 'B', 'C-D' ...
+    grupy = [u for u, t in _dfs_linki(ad[0]) if "/chapter/" in u and (re.match(r"^AD\s*2\s+Flugpl", t) or re.fullmatch(r"[A-Z](-[A-Z])?", t))]
+    lotniska_rozdz = []
+    for g in grupy:
+        lotniska_rozdz += [(u, t) for u, t in _dfs_linki(g) if "/chapter/" in u]
+    log(f"    rozdziałów lotnisk: {len(lotniska_rozdz)} w {len(grupy)} grupach")
+    if limit:
+        lotniska_rozdz = lotniska_rozdz[:limit]
+    lotniska = {}
+
+    def jedno(arg):
+        u, nazwa = arg
+        strony = [(pu, t) for pu, t in _dfs_linki(u) if "/pages/" in pu]
+        kody = Counter(m.group(1) for _pu, t in strony for m in [re.search(r"\b(E[DT][A-Z]{2})\b", t)] if m)
+        if not kody:
+            return None
+        icao = kody.most_common(1)[0][0]
+        karty = [dict(k, html=1) for pu, t in strony for k in [_dfs_karta(t, icao, pu)] if k]
+        return icao, nazwa, karty
+
+    with ThreadPoolExecutor(8) as ex:
+        for w in ex.map(jedno, lotniska_rozdz):
+            if not w or not w[2]:
+                continue
+            icao, nazwa, karty = w
+            l = lotniska.setdefault(icao, {"icao": icao, "nazwa": nazwa, "miasto": "", "kraj": cfg["kraj"], "karty": []})
+            znane = {k["u"] for k in l["karty"]}
+            l["karty"] += [k for k in karty if k["u"] not in znane]
+    for l in lotniska.values():
+        l["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), _klucz_kodu("x " + k["k"].replace("-", " ")), k["n"]))
+    log(f"    lotnisk: {len(lotniska)}, kart: {sum(len(l['karty']) for l in lotniska.values())}")
+    if not lotniska:
+        raise RuntimeError("DFS: 0 lotnisk")
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -641,7 +734,7 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
     global KONIEC_PDF
     KONIEC_PDF = time.time() + MINUT_PDF * 60
     faa = lambda k: tylko_procedury or k.get("_faa")  # noqa: E731
-    zadania = [k for l in lotniska.values() for k in l["karty"] if not faa(k) or k["c"] in ("SID", "STAR")]
+    zadania = [k for l in lotniska.values() for k in l["karty"] if (not faa(k) or k["c"] in ("SID", "STAR")) and not k.get("html")]
     faa_url = {k["u"] for k in zadania if faa(k)}
 
     def aktualne(u):
@@ -846,6 +939,8 @@ def main():
                 wynik = zrodlo_faa(a.limit)
             elif z.get("typ") == "vac_fr":
                 wynik = zrodlo_vac_fr(z, a.limit)
+            elif z.get("typ") == "dfs":
+                wynik = zrodlo_dfs(z, a.limit)
             elif z.get("typ") == "vfrmanual_cz":
                 wynik = zrodlo_vfrmanual_cz(z, a.limit)
             elif z.get("typ") == "lista_pdf":
