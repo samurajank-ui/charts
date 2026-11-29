@@ -338,7 +338,7 @@ def zrodlo_eaip(cfg, limit=None):
                         if mp and mp.group("icao")[:2] in prefiksy:
                             pdfy.setdefault(mp.group("icao"), {})[v] = mp.groupdict()
                         continue
-                    if re.search(r"-AD-2\.html?$", urlparse(v).path, re.I) and _jezyk_ok(v):
+                    if re.search(r"-\d*-?AD-2(-[a-z]{2}-[A-Z]{2})?\.html?$", urlparse(v).path) and _jezyk_ok(v):
                         zbiorcze.add(v)          # strona AD 2 całego kraju (ASECNA)
                     icao = _jest_ad2(v, prefiksy)
                     if icao:
