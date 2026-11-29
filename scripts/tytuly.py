@@ -21,7 +21,7 @@ _GND = [
     (r"CARTE\s+DES\s+MOUVEMENTS\s+A?U?\s*SOL", "Ground Movement Chart"),
     (r"CARTE\s+D.A[EÉ]RODROME", "Aerodrome Chart"),
     (r"AIRCRAFT\s+PARKING\s*/\s*DOCKING\s+CHART|PARKING\s*/\s*DOCKING\s+CHART|PARKING\s+CHART|DOCKING\s+CHART", "Parking/Docking Chart"),
-    (r"AERODROME\s+GROUND\s+MOVEMENT\s+CHART|GROUND\s+MOVEMENT\s+CHART", "Ground Movement Chart"),
+    (r"AERODROME\s+GROUND\s+MOVEMENT\s+CHART|GROUND\s+MOVEMENT[^\n]{0,30}?CHART", "Ground Movement Chart"),
     (r"HOT\s*SPOTS?", "Hot Spot Chart"),
     (r"APRON\s+STAND\s+COORDINATES|STAND\s+COORDINATES|AIRCRAFT\s+STANDS?\s+(CHART|COORDINATES)", "Parking/Docking Chart"),
     (r"DE-?ICING", "De-icing Chart"),
@@ -33,8 +33,9 @@ _REF = [
     (r"AERODROME\s+OBSTACLE\s+CHART[^\n]{0,20}TYPE\s*A|OBSTACLE\s+CHART\s*-?\s*ICAO\s*TYPE\s*A", "Aerodrome Obstacle Chart Type A"),
     (r"AERODROME\s+OBSTACLE\s+CHART[^\n]{0,20}TYPE\s*B", "Aerodrome Obstacle Chart Type B"),
     (r"AERODROME\s+OBSTACLE\s+CHART|OBSTACLE\s+CHART|CARTE\s+D.OBSTACLES", "Aerodrome Obstacle Chart"),
-    (r"(ATC\s+)?SURVEILLANCE\s+MINIMUM\s+ALTITUDE\s+CHART|ATCSMAC|MINIMUM\s+(RADAR\s+)?(VECTORING\s+)?ALTITUDE\s+CHART|CARTE\s+DES\s+ALTITUDES\s+MINIMALES",
+    (r"(ATC\s+)?SURVEILLANCE\s+MINIMUM\s+ALTITUDE|ATCSMAC|MINIMUM\s+(RADAR\s+)?(VECTORING\s+)?ALTITUDE\s+CHART|CARTE\s+DES\s+ALTITUDES\s+MINIMALES",
      "ATC Surveillance Minimum Altitude Chart"),
+    (r"HELIPORT\s+CHART|HELICOPTER\s+(CROSSING|ROUTES?|OPERATIONS|CHART)", "Helicopter Chart"),
     (r"FAS\s+DATA\s+BLOCK|SBAS\s+PROVIDER|REFERENCE\s+PATH\s+(DATA\s+SELECTOR|IDENTIFIER)", "FAS Data Block"),
     (r"PRECISION\s+APPROACH\s+TERRAIN\s+CHART", "Precision Approach Terrain Chart"),
     (r"VISUAL\s+APPROACH\s+CHART|CARTE\s+D.APPROCHE\s+(ET\s+D.ATTERRISSAGE\s+)?A\s+VUE|\bVAC\b", "Visual Approach Chart"),
@@ -110,6 +111,7 @@ def _ocr(dane: bytes, strona: int = 1) -> str:
 def analiza(tekst: str, kat: str) -> dict:
     """Zwraca {'t': tytuł lub None, 'c': poprawiona kategoria lub None, 'p': [procedury MCDU], 'r': [pasy]}."""
     T = re.sub(r"\bRW\s?Y\s*(?=\d{2})", "RWY ", tekst.upper())
+    T = re.sub(r"\bI-[A-Z]{2,4}\b", " ", T)            # UK: identyfikator ILS w tytule 'ILS/DME I-AA RWY 09L'
     wynik = {"t": None, "c": None, "p": [], "r": []}
     if not T.strip():
         return wynik
@@ -123,8 +125,9 @@ def analiza(tekst: str, kat: str) -> dict:
         kk = "SID"
     elif re.search(r"STANDARD\s+(INSTRUMENT\s+)?ARRIVAL\s+CHART|\bSTAR\b.{0,20}CHART|CARTE\s+D.ARRIV[EÉ]E", T):
         kk = "STAR"
-    elif kat in ("REF", "GND") and re.search(r"\(ACFT\s+CAT\s+A|INSTRUMENT\s+APPROACH|MISSED\s+APPROACH", T) \
-            and _APP.search(T[:1500]) and not re.search(r"AERODROME\s+CHART|PARKING|OBSTACLE\s+CHART", T[:600]):
+    elif kat in ("REF", "GND") and re.search(r"\(ACFT\s+CAT\s+A|INSTRUMENT\s+APPROACH|MISSED\s+APPROACH|APPROACH\s+TO\s+RWY", T) \
+            and _APP.search(T[:5000]) and not re.search(r"AERODROME\s+CHART|PARKING|OBSTACLE\s+CHART", T[:600]) \
+            and not re.search(r"SURVEILLANCE\s+MINIMUM|MINIMUM\s+(RADAR\s+)?(VECTORING\s+)?ALTITUDE|AREA\s+CHART|VISUAL\s+APPROACH\s+CHART|HELIPORT|HELICOPTER|GROUND\s+MOVEMENT|CONTROL\s+ZONE|CODING\s+TABLE", T):
         kk = "APP"           # Węgry: nagłówek IAC rozbity, ale tytuł 'NDB RWY 17L' i '(ACFT CAT A, B, C, D)' są
     elif kat in ("REF", "GND") and re.search(r"STANDARD\s+INSTRUMENT\s+DEPARTURE", T):
         kk = "SID"           # Portugalia: tabele SID bez słowa 'CHART'
