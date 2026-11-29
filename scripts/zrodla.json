@@ -8,7 +8,7 @@
   {"id": "CZ", "nazwa": "ŘLP eAIP (Czechy)", "kraj": "CZ", "prefiksy": ["LK"], "start": "https://aim.rlp.cz/eaip/html/index.html", "zakres": "https://aim.rlp.cz/eaip/"},
   {"id": "HU", "nazwa": "HungaroControl eAIP (Węgry)", "kraj": "HU", "prefiksy": ["LH"], "start": "https://ais-en.hungarocontrol.hu/aip/aip-archive/", "filtr_wydania": "/\\d{4}-\\d{2}-\\d{2}/$"},
   {"id": "IS", "nazwa": "Isavia ANS eAIP (Islandia)", "kraj": "IS", "prefiksy": ["BI"], "start": "https://eaip.isavia.is/", "wzor_pdf": "/Charts/AD/(?P<icao>[A-Z]{4})/PART_(?P<czesc>\\d+)/[A-Z]{4}_\\d+_(?P<opis>[^/]+)\\.pdf$"},
-  {"id": "RO", "nazwa": "ROMATSA eAIP (Rumunia)", "kraj": "RO", "prefiksy": ["LR"], "start": "https://www.aisro.ro/aip/aip.php"},
+  {"id": "RO", "nazwa": "ROMATSA eAIP (Rumunia)", "kraj": "RO", "prefiksy": ["LR"], "start": "https://www.aisro.ro/aip/aip.php", "wzor_pdf": "/AD2/AD_2_\\d+_(?P<icao>[A-Z]{4})/LR_AD_2_[A-Z]{4}_(?P<opis>\\d+-\\d+[A-Z]?)_en\\.pdf$"},
   {"id": "FI", "nazwa": "Fintraffic eAIP (Finlandia)", "kraj": "FI", "prefiksy": ["EF"], "start": "https://www.ais.fi/eaip/"},
   {"id": "SE", "nazwa": "LFV eAIP (Szwecja)", "kraj": "SE", "prefiksy": ["ES"], "start": "https://aro.lfv.se/content/eaip/default_offline.html"},
   {"id": "EE", "nazwa": "EANS eAIP (Estonia)", "kraj": "EE", "prefiksy": ["EE"], "start": "https://eaip.eans.ee/"},

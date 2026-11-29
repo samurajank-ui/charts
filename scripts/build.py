@@ -362,8 +362,8 @@ def _lotniska_z_pdf(pdfy, cfg, limit=None):
             if re.search(r"coding|tables|wpt|waypoint", opis, re.I):
                 kat = "REF"
             n = ladna_nazwa(opis, kat) if kat in ("APP", "GND", "REF") else (opis if re.search(rf"\b{kat}\b", opis) else f"{kat} {opis}")
-            if smieciowa(n):
-                n = opis or ZAPASOWE[kat]
+            if smieciowa(n) or re.fullmatch(r"[\d\s\-.]*", n):
+                n = ZAPASOWE[kat] if re.fullmatch(r"[\d\s\-.]*", opis) else opis
             if kat == "APP":
                 cat = re.findall(r"CAT ([A-D])", opis)
                 if cat:
@@ -371,7 +371,7 @@ def _lotniska_z_pdf(pdfy, cfg, limit=None):
                 if re.search(r"\bAR\b", opis) and "AR" not in n:
                     n += " (AR)"
             n = re.sub(r"\bRNAV WPT\b", "RNAV Waypoints", n)
-            karty.append({"n": n, "o": opis, "c": kat, "r": pasy(opis), "k": f"{g.get('czesc') or ''}", "u": u})
+            karty.append({"n": n, "o": opis, "c": kat, "r": pasy(opis), "k": g.get("czesc") or (opis if re.fullmatch(r"[\d\-.]+", opis) else ""), "u": u})
         karty.sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["n"]))
         lotniska[icao] = {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": karty}
     return lotniska
