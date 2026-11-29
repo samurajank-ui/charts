@@ -32,5 +32,11 @@
   {"id": "IL", "nazwa": "CAAI eAIP (Izrael)", "kraj": "IL", "prefiksy": ["LL"], "start": "https://e-aip.azurefd.net/", "filtr_wydania": "AIRAC/html/index"},
   {"id": "KZ", "nazwa": "Kazaeronavigatsia eAIP (Kazachstan)", "kraj": "KZ", "prefiksy": ["UA"], "start": "https://www.ans.kz/en/ais/eaip", "filtr_wydania": "AIRAC/html/index", "zakres": "https://www.ans.kz/AIP/eAIP/"},
   {"id": "ASECNA", "nazwa": "ASECNA eAIP (17 krajów Afryki)", "kraj": "SN", "prefiksy": ["GO", "GA", "GQ", "GG", "DF", "DR", "DB", "DX", "DI", "FT", "FK", "FE", "FO", "FC", "FG", "FM"], "jezyki": ["fr", "en"], "start": "https://aim.asecna.aero/html/index-fr-FR.html", "zakres": "https://aim.asecna.aero/"},
+  {"id": "CR", "nazwa": "COCESNA eAIP (Kostaryka)", "kraj": "CR", "prefiksy": ["MR"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMR/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMR/"},
+  {"id": "GT", "nazwa": "COCESNA eAIP (Gwatemala)", "kraj": "GT", "prefiksy": ["MG"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMG/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMG/"},
+  {"id": "HN", "nazwa": "COCESNA eAIP (Honduras)", "kraj": "HN", "prefiksy": ["MH"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMH/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMH/"},
+  {"id": "NI", "nazwa": "COCESNA eAIP (Nikaragua)", "kraj": "NI", "prefiksy": ["MN"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMN/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMN/"},
+  {"id": "SV", "nazwa": "COCESNA eAIP (Salwador)", "kraj": "SV", "prefiksy": ["MS"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMS/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMS/"},
+  {"id": "BZ", "nazwa": "COCESNA eAIP (Belize)", "kraj": "BZ", "prefiksy": ["MZ"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMZ/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMZ/"},
   {"id": "NO", "nazwa": "Avinor eAIP (Norwegia)", "kraj": "NO", "prefiksy": ["EN"], "jezyki": ["no", "nb"], "start": "https://aim-prod.avinor.no/no/AIP/"}
 ]
