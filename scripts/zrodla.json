@@ -36,5 +36,6 @@
   {"id": "HN", "nazwa": "COCESNA eAIP (Honduras)", "kraj": "HN", "prefiksy": ["MH"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMH/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMH/"},
   {"id": "NI", "nazwa": "COCESNA eAIP (Nikaragua)", "kraj": "NI", "prefiksy": ["MN"], "jezyki": ["es", "en"], "start": "https://www.cocesna.org/aipca/AIPMN/inicio.html", "zakres": "https://www.cocesna.org/aipca/AIPMN/"},
   {"id": "TW", "nazwa": "CAA eAIP (Tajwan)", "kraj": "TW", "prefiksy": ["RC"], "jezyki": ["en"], "start": "https://ais.caa.gov.tw/eaip/", "filtr_wydania": "index.html"},
+  {"id": "NZ", "nazwa": "AIP New Zealand (Nowa Zelandia)", "kraj": "NZ", "prefiksy": ["NZ"], "typ": "nz", "start": "https://www.aip.net.nz/"},
   {"id": "NO", "nazwa": "Avinor eAIP (Norwegia)", "kraj": "NO", "prefiksy": ["EN"], "jezyki": ["no", "nb"], "start": "https://aim-prod.avinor.no/no/AIP/"}
 ]

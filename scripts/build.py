@@ -25,7 +25,7 @@ import traceback
 import xml.etree.ElementTree as ET
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import unquote, urljoin, urlparse, urldefrag
+from urllib.parse import quote, unquote, urljoin, urlparse, urldefrag
 
 import logging
 import requests
@@ -730,6 +730,45 @@ def zrodlo_statyczne(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+_NZ_FOLDER = {"Approach": "APP", "Arrival": "STAR", "Departure": "SID", "Ground": "GND"}
+
+
+def zrodlo_nz(cfg, limit=None):
+    """Nowa Zelandia: aip.net.nz (aplikacja Next.js) – lista dokumentów zapisana w danych strony.
+    Plik: /files/<katalogi ścieżki bez 2 ostatnich>/<nazwa pliku> (jak w kodzie strony)."""
+    baza = cfg.get("start", "https://www.aip.net.nz/")
+    r = get(baza, timeout=90)
+    log("  start", baza, "->", r.status_code, len(r.text), "B")
+    if not r.ok:
+        raise RuntimeError(f"AIP NZ: {r.status_code}")
+    t = r.text.replace('\\"', '"')
+    lotniska, widziane = {}, set()
+    for m in re.finditer(r'"compiledDocumentName":"((?:[^"\\]|\\.)*)".{0,600}?"currentStorageBlobPath":"(CHARTS/([A-Z]{4})/[^"]+)","currentStorageFileName":"([^"]+)"', t):
+        nazwa, sciezka, icao, plik = m.group(1), m.group(2), m.group(3), m.group(4)
+        if sciezka in widziane or icao[:2] not in cfg["prefiksy"]:
+            continue
+        widziane.add(sciezka)
+        czesci = sciezka.split("/")
+        folder = czesci[2].split("-", 1)[-1] if len(czesci) > 2 else ""
+        u = "https://www.aip.net.nz/files/" + "/".join(quote(c) for c in czesci[:-2]) + "/" + quote(plik)
+        nazwa = re.sub(r"\s+", " ", nazwa).strip()
+        nazwa = re.sub(rf"^[A-Z .'/-]*?\b{icao}\b\s*[-–]?\s*", "", nazwa).strip() or nazwa
+        kat = kategoria(nazwa)
+        if kat == "REF" and folder in _NZ_FOLDER and not re.search(r"noise|arrival.?departure|operational|data|apron", nazwa, re.I):
+            kat = _NZ_FOLDER[folder]
+        l = lotniska.setdefault(icao, {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": []})
+        l["karty"].append({"n": ladna_nazwa(nazwa, kat), "o": nazwa, "c": kat, "r": pasy(nazwa), "k": plik.rsplit(".", 1)[0], "u": u})
+    for l in lotniska.values():
+        l["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), _klucz_kodu("x " + re.sub(r"[_.]", " ", k["k"])), k["n"]))
+    if limit:
+        lotniska = dict(sorted(lotniska.items())[:limit])
+    log(f"    lotnisk: {len(lotniska)}, kart: {sum(len(l['karty']) for l in lotniska.values())}, np. {[(k['n'], k['u']) for l in list(lotniska.values())[:1] for k in l['karty'][:3]]}")
+    if not lotniska:
+        raise RuntimeError("AIP NZ: 0 kart")
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_lista_pdf(cfg, limit=None):
     """Strona AIP, która podaje wprost linki do PDF kart, z ICAO i rodzajem karty w nazwie pliku."""
     r = get(cfg["start"])
@@ -998,6 +1037,8 @@ def main():
                 wynik = zrodlo_faa(a.limit)
             elif z.get("typ") == "vac_fr":
                 wynik = zrodlo_vac_fr(z, a.limit)
+            elif z.get("typ") == "nz":
+                wynik = zrodlo_nz(z, a.limit)
             elif z.get("typ") == "statyczne":
                 wynik = zrodlo_statyczne(z, a.limit)
             elif z.get("typ") == "dfs":
