@@ -962,7 +962,7 @@ def main():
         print("\n".join(bufor), flush=True)
         return z, wynik, st
 
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(10) as ex:      # każde źródło to inny serwer
         for z, wynik, st in ex.map(przetworz, lista):
             status.append(st)
             if wynik:
