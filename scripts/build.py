@@ -274,6 +274,7 @@ def zrodlo_eaip(cfg, limit=None):
 
     kolejka, widziane, ad2 = deque([url0]), {url0}, {}
     wzor_pdf = re.compile(cfg["wzor_pdf"]) if cfg.get("wzor_pdf") else None
+    zbiorcze = set()     # ASECNA: jedna strona AD 2 na kraj, lotniska jako sekcje
     pdfy = {}            # Islandia: karty jako bezpośrednie PDF (bez stron AD 2 w HTML)
     stron, t0 = 0, time.time()
     budzet = cfg.get("max_sekund", 300)
@@ -310,6 +311,8 @@ def zrodlo_eaip(cfg, limit=None):
                         if mp and mp.group("icao")[:2] in prefiksy:
                             pdfy.setdefault(mp.group("icao"), {})[v] = mp.groupdict()
                         continue
+                    if re.search(r"-AD-2\.html?$", urlparse(v).path, re.I) and _jezyk_ok(v):
+                        zbiorcze.add(v)          # strona AD 2 całego kraju (ASECNA)
                     icao = _jest_ad2(v, prefiksy)
                     if icao:
                         if re.search(r"\.html?$", v, re.I) and _jezyk_ok(v):
@@ -334,6 +337,29 @@ def zrodlo_eaip(cfg, limit=None):
         log(f"    przejrzano {stron} stron, znaleziono PDF kart dla {len(pdfy)} lotnisk")
         return {"cykl": airac(dt.date.fromisoformat(od))[1] if od else airac(dt.date.today())[1], "od": od,
                 "lotniska": _lotniska_z_pdf(pdfy, cfg, limit)}
+    zbiorcze_lotniska = {}
+    if zbiorcze and not ad2:
+        for zu in sorted(zbiorcze):
+            try:
+                zr = get(zu, timeout=60)
+            except Exception:  # noqa: BLE001
+                continue
+            if not zr.ok:
+                continue
+            znaczniki = [(m.start(), m.group(1)) for m in re.finditer(r"""id=["']_?\d*AD-2\.([A-Z]{4})["']""", zr.text)]
+            znaczniki = [(p, i) for p, i in znaczniki if i[:2] in prefiksy]
+            for n, (poz, icao) in enumerate(znaczniki):
+                koniec = znaczniki[n + 1][0] if n + 1 < len(znaczniki) else len(zr.text)
+                zbiorcze_lotniska[icao] = (zr.url, zr.text[poz:koniec])
+        log(f"    strony zbiorcze AD 2: {len(zbiorcze)}, lotnisk w nich: {len(zbiorcze_lotniska)}")
+        if zbiorcze_lotniska:
+            lotniska = {}
+            for icao, (zu, frag) in sorted(zbiorcze_lotniska.items())[: limit or None]:
+                w = _karty_ad2(icao, zu, html=frag)
+                if w and w["karty"]:
+                    w["kraj"] = cfg["kraj"]
+                    lotniska[icao] = w
+            return {"cykl": airac(dt.date.fromisoformat(od))[1] if od else airac(dt.date.today())[1], "od": od, "lotniska": lotniska}
     if not ad2:
         log("    przykładowe linki:", sorted(widziane)[:25])
     log(f"    przejrzano {stron} stron, znaleziono AD 2 dla {len(ad2)} lotnisk")
@@ -444,14 +470,22 @@ def _pt_z_pliku(plik, icao):
     return "REF", t
 
 
-def _karty_ad2(icao, url):
-    try:
-        r = get(url)
-    except Exception as e:  # noqa: BLE001
-        log("    !", icao, e)
-        return None
-    if not r.ok:
-        return None
+class _Strona:
+    def __init__(self, url, text):
+        self.url, self.text, self.ok = url, text, True
+
+
+def _karty_ad2(icao, url, html=None):
+    if html is not None:
+        r = _Strona(url, html)       # fragment strony zbiorczej (ASECNA: wszystkie lotniska kraju na jednej stronie)
+    else:
+        try:
+            r = get(url)
+        except Exception as e:  # noqa: BLE001
+            log("    !", icao, e)
+            return None
+        if not r.ok:
+            return None
     soup = BeautifulSoup(r.text, "lxml")
     nazwa_lot = ""
     for h in soup.find_all(re.compile("^(h[1-4]|title|p|span|div)$"), limit=60):
