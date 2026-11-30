@@ -1478,6 +1478,7 @@ def lista_lotnisk():
                 "nazwa": w.get("name", ""), "miasto": w.get("municipality", ""),
                 "kraj": w.get("iso_country", ""), "iata": (w.get("iata_code") or "").strip(),
                 "typ": w.get("type"),
+                "lat": float(w.get("latitude_deg") or 0), "lon": float(w.get("longitude_deg") or 0),
             }
         log(f"  OurAirports: {len(out)} lotnisk")
         return out
@@ -1491,7 +1492,20 @@ CACHE_GEO = os.path.join(ROOT, "cache", "georef.json")
 MINUT_GEO = 22
 
 
-def dodaj_georef(wszystkie, czesciowy=False):
+def georef_wiarygodna(g, k, arp):
+    """lotnisko (ARP) musi wypaść tam, gdzie powinno: na SID/STAR/APP i planie lotniska – na karcie,
+    na karcie płyty postojowej – w pobliżu (do 2 szerokości strony)"""
+    if not arp or not arp.get("lat"):
+        return True
+    s, tx, ty, kk = g
+    x, y = s * arp["lon"] * kk + tx, -s * arp["lat"] + ty
+    W, H = 842, 842          # rozmiar strony nieznany tutaj – przyjmij większy z A4/A4 poziomo
+    if k["c"] in ("SID", "STAR", "APP") or re.search(r"Aerodrome Chart|Ground Movement|Airport Diagram", k["n"]) and "Apron" not in k["n"]:
+        return -20 <= x <= W + 20 and -20 <= y <= H + 20
+    return -2 * W <= x <= 3 * W and -2 * H <= y <= 3 * H
+
+
+def dodaj_georef(wszystkie, czesciowy=False, baza=None):
     """Dla kart lotniskowych, SID, STAR i podejść: k["g"] = [s, tx, ty, k] (strona 1, punkty PDF) – patrz scripts/georef.py.
     Pamięć podręczna po adresie; w jednym przebiegu najwyżej MINUT_GEO minut, reszta w kolejnych."""
     from georef import georef
@@ -1526,11 +1540,18 @@ def dodaj_georef(wszystkie, czesciowy=False):
     os.makedirs(os.path.dirname(CACHE_GEO), exist_ok=True)
     with open(CACHE_GEO, "w", encoding="utf-8") as f:
         json.dump({u: v for u, v in cache.items() if czesciowy or u in aktualne}, f, separators=(",", ":"))
-    ok = 0
-    for k in karty:
-        g = cache.get(k["u"])
-        if g:
-            k["g"] = g; ok += 1
+    ok = odrzucone = 0
+    for icao, l in wszystkie.items():
+        arp = (baza or {}).get(icao)
+        for k in l["karty"]:
+            g = cache.get(k["u"])
+            if not g or k["c"] not in ("GND", "SID", "STAR", "APP"):
+                continue
+            if georef_wiarygodna(g, k, arp):
+                k["g"] = g; ok += 1
+            else:
+                odrzucone += 1
+    log(f"    georeferencja: odrzucone jako niewiarygodne (lotnisko poza kartą): {odrzucone}")
     log(f"    georeferencja: w tym przebiegu {zrobione}, z pozycją na karcie {ok}/{len(karty)}")
 
 
@@ -1667,7 +1688,7 @@ def main():
     with open(CACHE, "w", encoding="utf-8") as f:
         json.dump({u: v for u, v in cache.items() if czesciowy or u in aktualne}, f, separators=(",", ":"))
 
-    dodaj_georef(wszystkie, czesciowy)
+    dodaj_georef(wszystkie, czesciowy, baza)
     for l in wszystkie.values():
         for k in l["karty"]:
             k.pop("_faa", None)
