@@ -500,6 +500,35 @@
     return (await tekst(siec(`https://metar.vatsim.net/${icao}`))).trim();
   }
 
+  // ---------------------------------------------------------------- informacje o lotnisku: ciśnienie, temperatura, wysokość (z METAR i bazy lotnisk)
+  function czytajMetar(m) {
+    const t = " " + m.replace(/\s+/g, " ") + " ";
+    const w = {};
+    let x = t.match(/ Q(\d{4}) /); if (x) { w.hpa = +x[1]; w.inhg = +(w.hpa * 0.02953).toFixed(2); }
+    x = t.match(/ A(\d{4}) /); if (x) { w.inhg = +x[1] / 100; if (!w.hpa) w.hpa = Math.round(w.inhg / 0.02953); }
+    x = t.match(/ (M?\d{2})\/(M?\d{2})? /);
+    if (x) { const st = (v) => (v ? (v[0] === "M" ? -1 : 1) * +v.replace("M", "") : null); w.temp = st(x[1]); w.rosa = st(x[2]); }
+    x = t.match(/ (VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS) /);
+    if (x) { const k = x[4] === "MPS" ? 1.944 : 1; w.wiatr = { kier: x[1], v: Math.round(+x[2] * k), por: x[3] ? Math.round(+x[3] * k) : null }; }
+    if (/ CAVOK /.test(t)) w.widz = "CAVOK";
+    else if ((x = t.match(/ (\d{4}) /))) w.widz = +x[1] >= 9999 ? "10 km+" : (+x[1] >= 1000 ? (+x[1] / 1000).toFixed(1).replace(".0", "") + " km" : x[1] + " m");
+    else if ((x = t.match(/ (\d+(?:\/\d)?)SM /))) w.widz = x[1] + " SM";
+    x = t.match(/ (\d{2})(\d{2})(\d{2})Z /); if (x) w.czas = `${x[2]}:${x[3]} UTC`;
+    return w;
+  }
+  function kafle(a, w) {
+    const el = a && a[6] != null ? a[6] : null;
+    const kafel = (et, wart, pod, kl = "") => `<div class="mp-kafel ${kl}"><small>${et}</small><b>${wart}</b>${pod ? `<span>${pod}</span>` : ""}</div>`;
+    const laduje = w === null ? '<span class="laduje">…</span>' : "–";
+    const temp = w && w.temp != null ? `${w.temp} °C` : laduje;
+    const wiatr = w && w.wiatr ? (w.wiatr.kier === "VRB" ? "VRB" : w.wiatr.kier + "°") + ` / ${w.wiatr.v} kt` : laduje;
+    return kafel("Ciśnienie QNH", w && w.hpa ? `${w.hpa} hPa` : laduje, w && w.inhg ? `${w.inhg.toFixed(2)} inHg` : "", "qnh") +
+      kafel("Temperatura", temp, w && w.rosa != null ? `punkt rosy ${w.rosa} °C` : "") +
+      kafel("Wysokość lotniska", el != null ? `${el.toLocaleString("pl-PL")} ft` : "–", el != null ? `${Math.round(el * 0.3048).toLocaleString("pl-PL")} m n.p.m.` : "") +
+      kafel("Wiatr", wiatr, w && w.wiatr && w.wiatr.por ? `porywy ${w.wiatr.por} kt` : (w && w.widz ? `widzialność ${w.widz}` : "")) +
+      (w && w.czas ? `<div class="mp-kafle-czas">Pogoda z METAR · ${w.czas}</div>` : "");
+  }
+
   async function pokazLotnisko(icao, cicho) {
     wybrane = icao;
     const a = IDX && IDX.get(icao);
@@ -512,6 +541,7 @@
     $("#mapa-tresc").innerHTML = `
       <div class="mp-naglowek"><div class="apt-kod">${esc(icao)}</div><div class="apt-nazwa">${esc(a ? a[5] : "")}</div>
       <div class="mapa-akcje">${a && a[4] ? `<a class="btn btn-glowny" href="#${esc(icao)}"><svg class="ik"><use href="#i-otworz"/></svg><span>Karty lotniska · ${a[4]}</span></a>` : '<span class="pill">Brak kart w bazie</span>'}</div></div>
+      <div id="mapa-pogoda" class="mp-kafle">${kafle(a, null)}</div>
       <div id="mapa-karty-vfr"></div>
       <h3><svg class="ik"><use href="#i-chmura"/></svg>METAR <span id="mapa-metar-zr" class="pill"></span></h3><pre id="mapa-metar" class="mapa-tekst metar">…</pre>
       <h3><svg class="ik"><use href="#i-radio"/></svg>${siecWybor === "BRAK" ? "Sieć wyłączona" : `ATC ${esc(siecWybor)}`}</h3>
@@ -536,6 +566,7 @@
     } catch (e) { m = null; zr = "niedostępny"; }
     if (wybrane !== icao) return;
     $("#mapa-metar").textContent = m || "Brak METAR dla tego lotniska.";
+    $("#mapa-pogoda").innerHTML = kafle(a, m ? czytajMetar(m) : null);
     $("#mapa-metar").dataset.icao = icao;
     $("#mapa-metar-zr").textContent = zr;
   }

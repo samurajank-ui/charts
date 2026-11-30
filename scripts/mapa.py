@@ -67,7 +67,11 @@ def lotniska():
         n = karty.get(icao, 0)
         if typ == 2 and not n and w.get("scheduled_service") != "yes" and not (w.get("icao_code") or "").strip():
             typ = 3   # małe lądowisko bez kodu ICAO w bazie – tylko przy dużym przybliżeniu
-        wyn.append([icao, lat, lon, typ, n, w.get("name", "")])
+        try:
+            elev = int(float(w.get("elevation_ft") or ""))
+        except ValueError:
+            elev = None
+        wyn.append([icao, lat, lon, typ, n, w.get("name", ""), elev])
     wyn.sort(key=lambda x: (x[3], -x[4]))
     log(f"  lotniska: {len(wyn)}")
     return wyn

@@ -447,3 +447,13 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 .pl-zdejmij { width: 100%; color: #ffb3c7; border-color: rgba(255,107,107,.3); }
 .la-akcje .pl-zdejmij { width: auto; }
 .pl-zdejmij:hover { background: rgba(255,107,107,.1); border-color: rgba(255,107,107,.5); }
+
+/* informacje o lotnisku w panelu mapy */
+.mp-kafle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 18px 0; }
+.mp-kafel { padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--linia); display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mp-kafel small { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--szary); }
+.mp-kafel b { font: 700 18px var(--mono); color: var(--tekst); white-space: nowrap; }
+.mp-kafel span { font-size: 11.5px; color: var(--szary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-kafel.qnh { border-color: rgba(78,166,255,.35); background: linear-gradient(135deg, rgba(78,166,255,.12), var(--panel2)); }
+.mp-kafel .laduje { color: var(--szary2); }
+.mp-kafle-czas { grid-column: 1 / -1; font-size: 11px; color: var(--szary); text-align: right; }
