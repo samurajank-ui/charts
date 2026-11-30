@@ -426,6 +426,23 @@ async fn obsluz(a: &Apka, req: http::Request<Vec<u8>>) -> http::Response<Vec<u8>
         };
     }
 
+    // dane na żywo (VATSIM, IVAO, METAR) – przez aplikację, bo część serwerów nie pozwala na CORS
+    if sciezka == "siec" {
+        let u = parametry.get("u").cloned().unwrap_or_default();
+        let host = u.strip_prefix("https://").and_then(|r| r.split(['/', '?']).next()).unwrap_or("");
+        const DOZWOLONE: [&str; 4] = ["data.vatsim.net", "metar.vatsim.net", "api.ivao.aero", "aviationweather.gov"];
+        if !DOZWOLONE.contains(&host) {
+            return odpowiedz(403, "text/plain", b"niedozwolony adres".to_vec());
+        }
+        return match a.pobierz(&u, Duration::from_secs(30)).await {
+            Ok(d) => {
+                let typ = if d.first() == Some(&b'{') || d.first() == Some(&b'[') { "application/json" } else { "text/plain; charset=utf-8" };
+                odpowiedz(200, typ, d)
+            }
+            Err(e) => odpowiedz(502, "text/plain", e.into_bytes()),
+        };
+    }
+
     if sciezka.is_empty() || sciezka.contains("..") || sciezka.contains('\\') || sciezka.contains(':') {
         return odpowiedz(400, "text/plain", b"zla sciezka".to_vec());
     }

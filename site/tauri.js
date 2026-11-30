@@ -6,6 +6,7 @@
   const adres = (sciezka) => T.core.convertFileSrc(sciezka, "karty");
   window.KARTY_ZRODLO = {
     dane: (u) => adres(u),
+    siec: (u) => adres("siec") + "?u=" + encodeURIComponent(u),
     pdf: (k, apt) => adres("pdf") + "?u=" + encodeURIComponent(k.u) + "&od=" + encodeURIComponent((apt && apt.od) || ""),
   };
   document.documentElement.classList.add("apka");

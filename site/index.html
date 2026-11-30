@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Charty – darmowe karty lotniskowe</title>
 <meta name="description" content="Darmowe karty SID, STAR, APP i lotniskowe z oficjalnych AIP. Do symulacji lotu.">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,6 +15,7 @@
     <input id="q" type="search" placeholder="Lotnisko lub lotnisko + procedura (np. EPWA, KJFK, EPWA ROPU1W)" autocomplete="off" spellcheck="false">
     <ul id="podpowiedzi" role="listbox" hidden></ul>
   </div>
+  <a id="mapa-przycisk" class="przycisk-mapa" href="#mapa" title="Mapa VFR z ATC VATSIM/IVAO (M)">🗺 Mapa</a>
   <button id="noc" class="ikona" title="Tryb nocny kart (N)">☾</button>
 </header>
 
@@ -69,7 +71,26 @@
     </div>
   </section>
 </main>
+
+<section id="mapa-widok" hidden>
+  <div class="mapa-pasek">
+    <label>Sieć <select id="mapa-siec"><option value="VATSIM">VATSIM</option><option value="IVAO">IVAO</option><option value="BRAK">wyłączona</option></select></label>
+    <label>Podkład <select id="mapa-podklad"><option value="teren">Teren (VFR)</option><option value="osm">Mapa drogowa</option><option value="ciemna">Ciemna</option></select></label>
+    <input id="mapa-szukaj" type="search" placeholder="Skocz do lotniska (ICAO)" autocomplete="off" spellcheck="false">
+    <span id="mapa-status" class="szary maly"></span>
+    <a class="przycisk" href="#">Zamknij mapę</a>
+  </div>
+  <div class="mapa-cialo">
+    <div id="mapa"></div>
+    <aside id="mapa-panel" hidden>
+      <button id="mapa-zamknij" class="ikona" title="Zamknij">✕</button>
+      <div id="mapa-tresc"></div>
+    </aside>
+  </div>
+</section>
 <script src="tauri.js"></script>
 <script src="app.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="mapa.js"></script>
 </body>
 </html>

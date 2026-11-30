@@ -246,6 +246,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); krok(1); }
   else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); krok(-1); }
   else if (e.key.toLowerCase() === "n") $("#noc").click();
+  else if (e.key.toLowerCase() === "m") location.hash = location.hash.toUpperCase().startsWith("#MAPA") ? "" : "mapa";
   else if (apt && /^[1-6]$/.test(e.key)) {
     const b = $("#zakladki").children[+e.key - 1]; if (b) b.click();
   }
@@ -272,6 +273,8 @@ function rysujStart() {
 // ---------------- routing
 async function trasa() {
   const [icao, idx] = decodeURIComponent(location.hash.slice(1)).toUpperCase().split("/");
+  if (icao === "MAPA") { if (window.Mapa) window.Mapa.pokaz(idx); return; }
+  if (window.Mapa) window.Mapa.ukryj();
   if (!icao) {
     apt = null; zamknijPodglad();
     $("#start").hidden = false; $("#lotnisko").hidden = true; document.title = "Charty – darmowe karty lotniskowe";
