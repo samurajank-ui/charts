@@ -1,0 +1,46 @@
+name: Aplikacja Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["app/**", "site/*.js", "site/*.html", "site/*.css", ".github/workflows/aplikacja.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aplikacja
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "app/src-tauri -> target"
+      - name: Budowanie instalatora
+        working-directory: app/src-tauri
+        run: npx -y @tauri-apps/cli@2 build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Charty-Windows
+          path: |
+            app/src-tauri/target/release/bundle/nsis/*.exe
+            app/src-tauri/target/release/bundle/msi/*.msi
+      - name: Wydanie do pobrania
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: aplikacja
+          name: "Charty – aplikacja na Windows"
+          body: |
+            Najnowsza wersja aplikacji Charty na Windows (budowana automatycznie).
+            Pobierz plik `Charty_..._x64-setup.exe` i uruchom. Tylko do symulacji lotu.
+          make_latest: true
+          files: |
+            app/src-tauri/target/release/bundle/nsis/*.exe
+            app/src-tauri/target/release/bundle/msi/*.msi

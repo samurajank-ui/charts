@@ -99,3 +99,15 @@ kbd { background: var(--panel2); border: 1px solid var(--linia); border-radius: 
   .pusto { display: none; }
   .top { gap: 8px; } .logo { font-size: 0; gap: 0; }
 }
+
+/* aplikacja: kraje offline */
+.offline-lista { list-style: none; padding: 0; margin: 0 0 8px; font-size: 13px; }
+.offline-lista li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linia); }
+.offline-lista li > div { flex: 1; }
+.offline .ok { color: var(--GND); } .offline .zle { color: #ff6b6b; } .offline .pobiera { color: var(--akcent); }
+.offline .belka { display: block; height: 4px; background: var(--linia); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.offline .belka span { display: block; height: 100%; background: var(--akcent); transition: width .3s; }
+.offline-dodaj { display: flex; gap: 8px; margin-bottom: 6px; }
+.offline-dodaj select { flex: 1; padding: 6px; border-radius: 6px; border: 1px solid var(--linia); background: var(--tlo); color: var(--tekst); }
+.offline-dodaj .przycisk { border: 0; cursor: pointer; }
+.offline-dodaj .przycisk[disabled] { opacity: .6; cursor: default; }

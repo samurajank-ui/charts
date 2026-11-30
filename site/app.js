@@ -19,7 +19,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 let LOTNISKA = null, AIP = {}, apt = null, zakladka = "ALL", pas = null, widoczne = [], aktUrl = null;
 
 // ---------------- dane
-async function json(u) { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); return r.json(); }
+// w aplikacji (tauri.js) dane i PDF idą przez lokalny magazyn offline
+const ZRODLO = window.KARTY_ZRODLO || { dane: (u) => u, pdf: (k) => k.u };
+async function json(u) { const r = await fetch(ZRODLO.dane(u), { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); return r.json(); }
 async function ladujLotniska() {
   if (!LOTNISKA) LOTNISKA = await json("data/airports.json").catch(() => []);
   return LOTNISKA;
@@ -218,7 +220,7 @@ function pokazKarte(k, hash = true) {
   aktUrl = k.u;
   $("#pasek").hidden = false; $("#pusto").hidden = true;
   const ifr = $("#pdf"); ifr.hidden = false;
-  if (ifr.dataset.u !== k.u) { ifr.src = k.u + "#view=FitH"; ifr.dataset.u = k.u; }
+  if (ifr.dataset.u !== k.u) { ifr.src = ZRODLO.pdf(k, apt) + "#view=FitH"; ifr.dataset.u = k.u; }
   $("#k-nazwa").textContent = k.p && k.p.length ? `${k.p.join(" · ")} — ${k.n}` : k.n;
   $("#k-kod").textContent = [KAT[k.c].n, k.k].filter(Boolean).join(" · ");
   $("#otworz").href = k.u;

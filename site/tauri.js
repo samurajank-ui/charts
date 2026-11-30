@@ -1,0 +1,82 @@
+"use strict";
+// Warstwa aplikacji na Windows (Tauri). Na stronie internetowej ten plik nic nie robi.
+(() => {
+  const T = window.__TAURI__;
+  if (!T) return;
+  const adres = (sciezka) => T.core.convertFileSrc(sciezka, "karty");
+  window.KARTY_ZRODLO = {
+    dane: (u) => adres(u),
+    pdf: (k, apt) => adres("pdf") + "?u=" + encodeURIComponent(k.u) + "&od=" + encodeURIComponent((apt && apt.od) || ""),
+  };
+  document.documentElement.classList.add("apka");
+
+  // linki zewnętrzne otwieraj w przeglądarce systemowej
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[target=_blank]");
+    if (!a || !/^https?:/.test(a.href)) return;
+    e.preventDefault();
+    T.opener.openUrl(a.href);
+  }, true);
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let nazwyKrajow;
+  try { nazwyKrajow = new Intl.DisplayNames(["pl"], { type: "region" }); } catch { nazwyKrajow = null; }
+  const nazwa = (kod) => { try { return (nazwyKrajow && nazwyKrajow.of(kod)) || kod; } catch { return kod; } };
+  const rozmiar = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.round((b || 0) / 1e3) + " kB";
+
+  let S = { dostepne: {}, zainstalowane: {}, postep: null, airac: "", sprawdzono: 0, blad: "" };
+
+  function rysuj() {
+    const box = document.getElementById("offline");
+    if (!box) return;
+    const zain = Object.keys(S.zainstalowane).sort((a, b) => nazwa(a).localeCompare(nazwa(b), "pl"));
+    const P = S.postep;
+    const wiersze = zain.map((kod) => {
+      const z = S.zainstalowane[kod], d = S.dostepne[kod] || {};
+      let stan;
+      if (P && P.kraj === kod) stan = `<span class="pobiera">pobieranie ${P.zrobione}/${P.wszystkie} lotnisk</span>
+        <span class="belka"><span style="width:${P.wszystkie ? Math.round(100 * P.zrobione / P.wszystkie) : 0}%"></span></span>`;
+      else if (!z.wersja) stan = '<span class="szary">czeka na pobranie</span>';
+      else if (z.wersja !== d.wersja) stan = '<span class="pobiera">nowa wersja – czeka</span>';
+      else if (z.bledy) stan = `<span class="zle">AIRAC ${esc(z.cykl)} · ${z.bledy} kart nie pobrano (ponowi)</span>`;
+      else stan = `<span class="ok">✓ AIRAC ${esc(z.cykl)}</span>`;
+      return `<li><div><b>${esc(nazwa(kod))}</b> <span class="szary maly">${esc(kod)} · ${d.lotnisk || z.lotnisk || 0} lotnisk · ${z.kart || d.kart || 0} kart · ${rozmiar(z.bajty)}</span>
+        <div class="maly">${stan}</div></div><button class="ikona" data-usun="${esc(kod)}" title="Usuń z dysku">✕</button></li>`;
+    }).join("");
+    const reszta = Object.keys(S.dostepne).filter((k) => !S.zainstalowane[k] && k !== "XX")
+      .sort((a, b) => nazwa(a).localeCompare(nazwa(b), "pl"));
+    box.innerHTML = `<ul class="offline-lista">${wiersze || '<li class="szary maly">Brak – dodaj kraj, a jego karty będą dostępne bez internetu i same się zaktualizują przy nowym AIRAC.</li>'}</ul>
+      <div class="offline-dodaj"><select id="kraj-wybor"><option value="">+ Dodaj kraj…</option>${reszta.map((k) =>
+        `<option value="${esc(k)}">${esc(nazwa(k))} (${S.dostepne[k].kart} kart)</option>`).join("")}</select>
+      <button id="sprawdz" class="przycisk" ${P ? "disabled" : ""}>${P ? "Aktualizuję…" : "Sprawdź teraz"}</button></div>
+      <div class="szary maly">${S.airac ? "Aktualny AIRAC: " + esc(S.airac) + " · " : ""}${S.sprawdzono ? "sprawdzono " + esc(new Date(S.sprawdzono * 1000).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })) : "jeszcze nie sprawdzono"}
+        ${S.blad ? `<br><span class="zle">${esc(S.blad)}</span>` : ""}</div>`;
+  }
+
+  async function odswiez() {
+    try { S = await T.core.invoke("stan_offline"); } catch (e) { S.blad = String(e); }
+    rysuj();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const start = document.getElementById("start");
+    const h = document.createElement("div");
+    h.innerHTML = '<h2>Kraje offline</h2><div id="offline" class="offline"></div>';
+    start.insertBefore(h, start.querySelector("h2:nth-of-type(3)"));
+    document.getElementById("offline").addEventListener("change", async (e) => {
+      if (e.target.id !== "kraj-wybor" || !e.target.value) return;
+      const kod = e.target.value, d = S.dostepne[kod] || {};
+      if (d.kart > 3000 && !confirm(`${nazwa(kod)} ma ${d.kart} kart – to może zająć kilka GB i długo się pobierać. Dodać?`)) { rysuj(); return; }
+      await T.core.invoke("kraj_dodaj", { kod }); odswiez();
+    });
+    document.getElementById("offline").addEventListener("click", async (e) => {
+      const u = e.target.closest("[data-usun]");
+      if (u) {
+        if (!confirm(`Usunąć karty kraju ${nazwa(u.dataset.usun)} z dysku?`)) return;
+        await T.core.invoke("kraj_usun", { kod: u.dataset.usun }); odswiez();
+      } else if (e.target.id === "sprawdz") { await T.core.invoke("aktualizuj_teraz"); odswiez(); }
+    });
+    T.event.listen("offline", (ev) => { S = ev.payload; rysuj(); });
+    odswiez();
+  });
+})();

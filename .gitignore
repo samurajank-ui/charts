@@ -1,3 +1,5 @@
 site/data/
 __pycache__/
 cache/
+app/src-tauri/target/
+app/src-tauri/gen/

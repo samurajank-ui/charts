@@ -13,6 +13,7 @@ Uruchomienie:  python scripts/build.py [--tylko FAA,PL] [--limit 5]
 """
 import argparse
 import csv
+import hashlib
 import datetime as dt
 import io
 import json
@@ -1623,14 +1624,31 @@ def main():
             k.pop("_faa", None)
 
     # zapis kart
+    kraje_app = {}
     for icao, l in wszystkie.items():
         b = baza.get(icao, {})
         l["nazwa"] = b.get("nazwa") or l.get("nazwa") or icao
         l["miasto"] = b.get("miasto") or l.get("miasto", "")
         l["kraj"] = b.get("kraj") or l.get("kraj", "")
         l["iata"] = b.get("iata", "")
+        tresc = json.dumps(l, ensure_ascii=False, separators=(",", ":"))
         with open(os.path.join(OUT, "apt", f"{icao}.json"), "w", encoding="utf-8") as f:
-            json.dump(l, f, ensure_ascii=False, separators=(",", ":"))
+            f.write(tresc)
+        kraje_app.setdefault(l["kraj"] or "XX", {})[icao] = (hashlib.sha1(tresc.encode()).hexdigest()[:12], len(l["karty"]), l.get("cykl", ""))
+
+    # paczki krajów dla aplikacji (offline): kraje.json – podsumowanie i wersja, kraje/XX.json – {ICAO: skrót zawartości}
+    os.makedirs(os.path.join(OUT, "kraje"), exist_ok=True)
+    podsum = {}
+    for kod, lot in sorted(kraje_app.items()):
+        skroty = {i: v[0] for i, v in sorted(lot.items())}
+        with open(os.path.join(OUT, "kraje", f"{kod}.json"), "w", encoding="utf-8") as f:
+            json.dump(skroty, f, separators=(",", ":"))
+        cykle = Counter(v[2] for v in lot.values() if v[2])
+        podsum[kod] = {"wersja": hashlib.sha1(json.dumps(skroty).encode()).hexdigest()[:12], "lotnisk": len(lot),
+                       "kart": sum(v[1] for v in lot.values()), "cykl": cykle.most_common(1)[0][0] if cykle else ""}
+    with open(os.path.join(OUT, "kraje.json"), "w", encoding="utf-8") as f:
+        json.dump({"zbudowano": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                   "airac": airac(dt.date.today())[1], "kraje": podsum}, f, ensure_ascii=False, separators=(",", ":"))
 
     # lista do wyszukiwarki: [icao, iata, nazwa, miasto, kraj, liczba_kart]
     wiersze = []
