@@ -22,7 +22,9 @@
 
   let doc = null, url = null, zoom = 1, lista = [], zadanie = 0, poz = window.POZYCJA || null;
 
-  async function pokaz(u) {
+  let karta = null;
+  async function pokaz(u, k) {
+    karta = k || null;
     kont.hidden = false;
     if (u === url) return;
     url = u; const nr = ++zadanie;
@@ -50,7 +52,11 @@
       strony.appendChild(w);
       const st = { page, vp1, w, c, s, geo: null, skala: 0 };
       lista.push(st);
-      page.getTextContent().then((tc) => {
+      if (i === 1 && karta && Array.isArray(karta.g)) {
+        // georeferencja policzona przy aktualizacji strony (także dla kart bez warstwy tekstowej – OCR)
+        st.geo = { s: karta.g[0], tx: karta.g[1], ty: karta.g[2], k: karta.g[3] };
+        znacznikGeo();
+      } else page.getTextContent().then((tc) => {
         if (nr !== zadanie) return;
         try { st.geo = Georef.z_tekstu(tc.items, vp1); } catch (e) { st.geo = null; }
         znacznikGeo(); rysujSamolot();

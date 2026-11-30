@@ -195,16 +195,20 @@ def obserwacje(slowa, slownik=None):
 
 def skala_z_tekstu(tekst, lat):
     """'SCALE 1:750 000' / 'SCALE 750 000' / '1 : 25 000' -> punkty PDF na stopień szerokości"""
-    m = re.search(r"SCALE\s*(?:1\s*[:/]\s*)?(\d{1,3}(?:[ ,.]?\d{3}){1,2})\b|\b1\s*:\s*(\d{1,3}(?:[ ,.]\d{3}){1,2})\b", tekst.upper())
+    T = tekst.upper()
+    m = (re.search(r"SCALE\s*1\s*[:/ ]\s*(\d{1,3}(?:[ ,.]?\d{3}){1,2})\b", T) or re.search(r"\b1\s*:\s*(\d{1,3}(?:[ ,.]\d{3}){1,2})\b", T)
+         or re.search(r"SCALE\s*(\d{1,3}(?:[ ,.]?\d{3}){1,2})\b", T))
     if not m:
         return None
-    mian = int(re.sub(r"\D", "", m.group(1) or m.group(2)))
+    mian = int(re.sub(r"\D", "", m.group(1)))
     if not 2000 <= mian <= 2_000_000:
         return None
     return 111320.0 / mian * 72 / 0.0254 * (1.0 if lat is None else 1.0)
 
 
 def dopasuj(obs, W, H, s_znane=None):
+    # nagłówek i stopka karty (ramki z ARP, częstotliwościami) – współrzędne tam nie leżą w swoim miejscu
+    obs = [o for o in obs if not ("x" in o and "y" in o and (o["y"] < H * 0.11 or o["y"] > H * 0.95))]
     lats = sorted(o["lat"] for o in obs if "lat" in o)
     if len(lats) < (1 if s_znane else 2):
         return None
@@ -332,7 +336,7 @@ def georef(dane: bytes, baza=None, stron=4):
         sk = skala_z_tekstu(" ".join(q[0] for q in sl), None)
         g = dopasuj(obs, *roz)
         if g and sk and abs(g[0] / sk - 1) > 0.15:
-            g = None          # skala z dopasowania nie zgadza się z napisaną na karcie – dopasowanie błędne
+            return None       # skala z dopasowania nie zgadza się z napisaną na karcie – nie zgadujemy
         if g:
             return g
         return dopasuj(obs, *roz, s_znane=sk) if sk else None

@@ -1486,6 +1486,54 @@ def lista_lotnisk():
         return {}
 
 
+# ---------------------------------------------------------------- georeferencja kart (samolot z symulatora na karcie)
+CACHE_GEO = os.path.join(ROOT, "cache", "georef.json")
+MINUT_GEO = 22
+
+
+def dodaj_georef(wszystkie, czesciowy=False):
+    """Dla kart lotniskowych, SID, STAR i podejść: k["g"] = [s, tx, ty, k] (strona 1, punkty PDF) – patrz scripts/georef.py.
+    Pamięć podręczna po adresie; w jednym przebiegu najwyżej MINUT_GEO minut, reszta w kolejnych."""
+    from georef import georef
+    try:
+        cache = json.load(open(CACHE_GEO, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        cache = {}
+    karty = [k for l in wszystkie.values() for k in l["karty"]
+             if k["c"] in ("GND", "SID", "STAR", "APP") and not k.get("_faa") and not k.get("html") and k["u"].startswith("http")]
+    do_zrobienia = list(dict.fromkeys(k["u"] for k in karty if k["u"] not in cache))
+    koniec = min(time.time() + MINUT_GEO * 60, START_SKRYPTU + (MAKS_MINUT_RAZEM + MINUT_GEO) * 60)
+    log(f"    georeferencja: {len(karty)} kart, w pamięci {len(karty) - len(do_zrobienia)}, do zrobienia {len(do_zrobienia)}")
+    import random
+    random.shuffle(do_zrobienia)
+
+    def jedna(u):
+        if time.time() > koniec:
+            return u, None
+        try:
+            r = get(u, timeout=90)
+            if not (r.ok and r.content.startswith(b"%PDF")):
+                return u, 0
+            return u, georef(r.content) or 0
+        except Exception:  # noqa: BLE001
+            return u, None
+    zrobione = 0
+    with ThreadPoolExecutor(4) as ex:
+        for u, g in ex.map(jedna, do_zrobienia):
+            if g is not None:
+                cache[u] = g; zrobione += 1
+    aktualne = {k["u"] for l in wszystkie.values() for k in l["karty"]}
+    os.makedirs(os.path.dirname(CACHE_GEO), exist_ok=True)
+    with open(CACHE_GEO, "w", encoding="utf-8") as f:
+        json.dump({u: v for u, v in cache.items() if czesciowy or u in aktualne}, f, separators=(",", ":"))
+    ok = 0
+    for k in karty:
+        g = cache.get(k["u"])
+        if g:
+            k["g"] = g; ok += 1
+    log(f"    georeferencja: w tym przebiegu {zrobione}, z pozycją na karcie {ok}/{len(karty)}")
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -1619,6 +1667,7 @@ def main():
     with open(CACHE, "w", encoding="utf-8") as f:
         json.dump({u: v for u, v in cache.items() if czesciowy or u in aktualne}, f, separators=(",", ":"))
 
+    dodaj_georef(wszystkie, czesciowy)
     for l in wszystkie.values():
         for k in l["karty"]:
             k.pop("_faa", None)
