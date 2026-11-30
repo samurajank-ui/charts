@@ -296,13 +296,15 @@ def zrodlo_eaip(cfg, limit=None):
         try:
             js = get(cfg["wydanie_json"], timeout=30).json()
             kand = []
-            for a_ in js.get("amdt", []):
+            lista_amdt = js.get("amdt", [])
+            pub0 = str(lista_amdt[0]["pubDate"]).replace("-", "") if lista_amdt else ""   # strona: eaipLoc = "eaip_" + amdt[0].pubDate
+            for a_ in lista_amdt:
                 try:
                     d_ = dt.date.fromisoformat(str(a_["effDate"])[:10])
                 except Exception:  # noqa: BLE001
                     continue
                 if d_ <= dt.date.today():
-                    kand.append((d_, urljoin(cfg["wydanie_json"], f"eaip_{str(a_['pubDate']).replace('-', '')}/{a_['effDate']}-000000/html/index-en-US.html")))
+                    kand.append((d_, urljoin(cfg["wydanie_json"], f"eaip_{pub0}/{a_['effDate']}-000000/html/index-en-US.html")))
             if kand:
                 wydanie = max(kand)
                 log(f"    wydanie (json): {wydanie[0]} -> {wydanie[1]}")
