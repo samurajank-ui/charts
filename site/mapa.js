@@ -100,7 +100,9 @@
     const p = PODKLADY[k] || PODKLADY.icao;
     if (podklad) mapa.removeLayer(podklad);
     if (p.gl && window.maplibregl && L.maplibreGL) {
-      podklad = L.maplibreGL({ style: p.gl, attribution: p.o.attribution, interactive: false }).addTo(mapa);
+      // w aplikacji kafelki idą przez pamięć na dysku (mapa offline)
+      const przez = Z.kafel ? { transformRequest: (u) => (/tiles\.openfreemap\.org|elevation-tiles-prod/.test(u) ? { url: Z.kafel(u) } : { url: u }) } : {};
+      podklad = L.maplibreGL({ style: p.gl, attribution: p.o.attribution, interactive: false, ...przez }).addTo(mapa);
     } else podklad = L.tileLayer(p.gl ? PODKLADY.teren.u : p.u, p.gl ? PODKLADY.teren.o : p.o).addTo(mapa);
     document.getElementById("mapa").classList.toggle("ciemna", k === "ciemna");
     // tryb ciemny: tylko obrysy państw, lotniska i trasa – warstwy VFR chowamy (ustawienia warstw zostają)

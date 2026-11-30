@@ -7,6 +7,7 @@
   window.KARTY_ZRODLO = {
     dane: (u) => adres(u),
     siec: (u) => adres("siec") + "?u=" + encodeURIComponent(u),
+    kafel: (u) => adres("kafel") + "?u=" + encodeURIComponent(u),
     pdf: (k, apt) => adres("pdf") + "?u=" + encodeURIComponent(k.u) + "&od=" + encodeURIComponent((apt && apt.od) || ""),
   };
   document.documentElement.classList.add("apka");
@@ -53,6 +54,25 @@
   const rozmiar = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.round((b || 0) / 1e3) + " kB";
 
   let S = { dostepne: {}, zainstalowane: {}, postep: null, airac: "", sprawdzono: 0, blad: "" };
+  const MAPA = { trwa: false, zrobione: 0, wszystkie: 0, bajty: 0, rozmiar: 0 };
+  async function rozmiarMapy() { try { const r = await T.core.invoke("mapa_rozmiar"); MAPA.rozmiar = r.bajty; MAPA.trwa = MAPA.trwa || r.trwa; } catch { /* brak */ } rysuj(); }
+  // obszar kraju z położenia jego lotnisk (+ margines) i liczba kafelków do pobrania
+  async function obszarKraju(kod) {
+    const lista = Object.keys(await (await fetch(window.KARTY_ZRODLO.dane(`data/kraje/${kod}.json`))).json());
+    const lot = await (await fetch(window.KARTY_ZRODLO.dane("data/mapa/lotniska.json"))).json();
+    const zb = new Set(lista), pkt = lot.filter((a) => zb.has(a[0]));
+    if (!pkt.length) return null;
+    const s = Math.min(...pkt.map((a) => a[1])) - 0.4, n = Math.max(...pkt.map((a) => a[1])) + 0.4;
+    const w = Math.min(...pkt.map((a) => a[2])) - 0.6, e = Math.max(...pkt.map((a) => a[2])) + 0.6;
+    return [s, w, n, e];
+  }
+  function ileKafli([s, w, n, e], zmax) {
+    let ile = 0;
+    const tx = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
+    const ty = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+    for (let z = 0; z <= zmax; z++) ile += (tx(e, z) - tx(w, z) + 1) * (ty(s, z) - ty(n, z) + 1) * (z <= 10 ? 2 : 1);
+    return ile;
+  }
 
   function rysuj() {
     const box = document.getElementById("offline");
@@ -69,11 +89,21 @@
       else if (z.bledy) stan = `<span class="zle">AIRAC ${esc(z.cykl)} · ${z.bledy} kart nie pobrano (ponowi)</span>`;
       else stan = `<span class="ok">✓ AIRAC ${esc(z.cykl)}</span>`;
       return `<li><div><b>${esc(nazwa(kod))}</b> <span class="szary maly">${esc(kod)} · ${d.lotnisk || z.lotnisk || 0} lotnisk · ${z.kart || d.kart || 0} kart · ${rozmiar(z.bajty)}</span>
-        <div class="maly">${stan}</div></div><button class="btn btn-ikona" data-usun="${esc(kod)}" title="Usuń z dysku">✕</button></li>`;
+        <div class="maly">${stan}</div></div>
+        <button class="btn btn-ikona" data-mapa="${esc(kod)}" title="Pobierz mapę tego kraju (podkład ICAO i teren) do pracy bez internetu"><svg class="ik"><use href="#i-mapa"/></svg></button>
+        <button class="btn btn-ikona" data-usun="${esc(kod)}" title="Usuń z dysku">✕</button></li>`;
     }).join("");
     const reszta = Object.keys(S.dostepne).filter((k) => !S.zainstalowane[k] && k !== "XX")
       .sort((a, b) => nazwa(a).localeCompare(nazwa(b), "pl"));
-    box.innerHTML = `<ul class="offline-lista">${wiersze || '<li class="szary maly">Brak – dodaj kraj, a jego karty będą dostępne bez internetu i same się zaktualizują przy nowym AIRAC.</li>'}</ul>
+    const pk = S.pakiet || {};
+    const pakietLinia = P && P.kraj === "PAKIET" ? `<span class="pobiera">Pobieranie pakietu danych${P.rozmiar ? " (" + rozmiar(P.rozmiar) + ")" : ""}…</span>`
+      : pk.airac ? `<span class="ok">✓ Pakiet danych AIRAC ${esc(pk.airac)}</span> <span class="szary">· ${rozmiar(pk.rozmiar)} · spis kart i mapy działają bez strony</span>`
+      : '<span class="szary">Pakiet danych: jeszcze nie pobrany</span>';
+    const M = MAPA;
+    const mapaLinia = M.trwa ? `<span class="pobiera">Mapa offline: pobieranie ${M.zrobione}/${M.wszystkie} kafelków (${rozmiar(M.bajty)})</span>
+        <span class="belka"><span style="width:${M.wszystkie ? Math.round(100 * M.zrobione / M.wszystkie) : 0}%"></span></span>`
+      : `<span class="szary">Mapa offline: ${rozmiar(M.rozmiar)}</span>${M.rozmiar > 0 ? ' <a href="#" id="mapa-usun">usuń</a>' : ""}`;
+    box.innerHTML = `<div class="offline-pakiet maly">${pakietLinia}<br>${mapaLinia}</div><ul class="offline-lista">${wiersze || '<li class="szary maly">Brak – dodaj kraj, a jego karty będą dostępne bez internetu i same się zaktualizują przy nowym AIRAC.</li>'}</ul>
       <div class="offline-dodaj"><select id="kraj-wybor"><option value="">+ Dodaj kraj…</option>${reszta.map((k) =>
         `<option value="${esc(k)}">${esc(nazwa(k))} (${S.dostepne[k].kart} kart)</option>`).join("")}</select>
       <button id="sprawdz" class="btn btn-glowny" ${P ? "disabled" : ""}>${P ? "Aktualizuję…" : "Sprawdź teraz"}</button></div>
@@ -104,8 +134,25 @@
         if (!confirm(`Usunąć karty kraju ${nazwa(u.dataset.usun)} z dysku?`)) return;
         await T.core.invoke("kraj_usun", { kod: u.dataset.usun }); odswiez();
       } else if (e.target.id === "sprawdz") { await T.core.invoke("aktualizuj_teraz"); odswiez(); }
+      else if (e.target.closest("[data-mapa]")) {
+        const kod = e.target.closest("[data-mapa]").dataset.mapa;
+        const bb = await obszarKraju(kod).catch(() => null);
+        if (!bb) { alert("Nie udało się ustalić obszaru kraju – spróbuj po pobraniu pakietu danych."); return; }
+        const ile = ileKafli(bb, 11);
+        if (!confirm(`Pobrać mapę: ${nazwa(kod)}?\n\nPodkład ICAO VFR i tryb ciemny do przybliżenia 11 oraz teren – ok. ${ile.toLocaleString("pl-PL")} kafelków, mniej więcej ${rozmiar(ile * 45000)}.\nBliższe przybliżenia zapisują się same, gdy oglądasz je z internetem.`)) return;
+        try { const n = await T.core.invoke("mapa_pobierz", { bbox: bb, zmax: 11 }); Object.assign(MAPA, { trwa: true, zrobione: 0, wszystkie: n, bajty: 0 }); rysuj(); }
+        catch (err) { alert(String(err)); }
+      } else if (e.target.id === "mapa-usun") {
+        e.preventDefault();
+        if (!confirm("Usunąć zapisaną mapę offline z dysku?")) return;
+        await T.core.invoke("mapa_usun"); rozmiarMapy();
+      }
     });
     T.event.listen("offline", (ev) => { S = ev.payload; rysuj(); });
-    odswiez();
+    T.event.listen("mapa-postep", (ev) => {
+      const d = ev.payload; Object.assign(MAPA, { zrobione: d.zrobione, wszystkie: d.wszystkie, bajty: d.bajty || MAPA.bajty, trwa: !d.koniec });
+      if (d.koniec) rozmiarMapy(); else rysuj();
+    });
+    odswiez(); rozmiarMapy();
   });
 })();

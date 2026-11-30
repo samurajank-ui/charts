@@ -471,3 +471,4 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
   font-size: 13px; transition: opacity .25s, transform .25s; }
 #auto-komunikat.widac { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #auto-komunikat b { color: #ffd0ee; margin-right: 6px; }
+.offline-pakiet { padding: 8px 10px; margin-bottom: 8px; border-radius: 9px; background: rgba(0,0,0,.18); border: 1px solid var(--linia); line-height: 1.6; }

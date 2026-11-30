@@ -69,10 +69,16 @@ struct Stan {
     /// adres komputera z X-Plane (pusty = ten komputer)
     #[serde(default)]
     xplane: String,
+    /// pakiet danych (wydanie „dane”): wersja = SHA-256 zipa, info = {airac, rozmiar, czas}
+    #[serde(default)]
+    pakiet: String,
+    #[serde(default)]
+    pakiet_info: Value,
 }
 
 struct Apka {
     dir: PathBuf,
+    mapa_trwa: std::sync::atomic::AtomicBool,
     stan: Mutex<Stan>,
     postep: Mutex<Option<Value>>,
     blad: Mutex<String>,
@@ -130,6 +136,16 @@ impl Apka {
         Ok(r.bytes().await.map_err(|e| e.to_string())?.to_vec())
     }
 
+    /// plik danych: z pakietu na dysku (gdy jest), inaczej ze strony
+    async fn dane_plik(&self, rel: &str, limit: Duration) -> Result<Vec<u8>, String> {
+        if !self.stan.lock().await.pakiet.is_empty() {
+            if let Ok(d) = tokio::fs::read(self.dane(rel)).await {
+                return Ok(d);
+            }
+        }
+        self.pobierz(&format!("{STRONA}{rel}"), limit).await
+    }
+
     async fn zapisz_stan(&self) {
         let tresc = serde_json::to_vec(&*self.stan.lock().await).unwrap_or_default();
         let _ = zapisz_atomowo(&self.dir.join("stan.json"), &tresc).await;
@@ -150,6 +166,7 @@ impl Apka {
             "zainstalowane": s.kraje,
             "airac": s.airac,
             "sprawdzono": s.sprawdzono,
+            "pakiet": s.pakiet_info,
             "postep": postep,
             "blad": blad,
         })
@@ -181,12 +198,19 @@ async fn petla(app: AppHandle, a: Arc<Apka>) {
 }
 
 async fn runda(app: &AppHandle, a: &Apka) -> Result<(), String> {
-    let surowe = a.pobierz(&format!("{STRONA}data/kraje.json"), Duration::from_secs(60)).await?;
+    // 1. pakiet danych (cały spis kart, mapy) – niezależnie od strony internetowej
+    if let Err(e) = pakiet(app, a).await {
+        *a.blad.lock().await = format!("Pakiet danych: {e}");
+    }
+    let ma_pakiet = !a.stan.lock().await.pakiet.is_empty();
+    let surowe = a.dane_plik("data/kraje.json", Duration::from_secs(60)).await?;
     let kraje: Value = serde_json::from_slice(&surowe).map_err(|e| e.to_string())?;
-    let _ = zapisz_atomowo(&a.dane("data/kraje.json"), &surowe).await;
-    for rel in ["data/airports.json", "data/status.json", "aip-linki.json"] {
-        if let Ok(b) = a.pobierz(&format!("{STRONA}{rel}"), Duration::from_secs(120)).await {
-            let _ = zapisz_atomowo(&a.dane(rel), &b).await;
+    if !ma_pakiet {
+        let _ = zapisz_atomowo(&a.dane("data/kraje.json"), &surowe).await;
+        for rel in ["data/airports.json", "data/status.json", "aip-linki.json"] {
+            if let Ok(b) = a.pobierz(&format!("{STRONA}{rel}"), Duration::from_secs(120)).await {
+                let _ = zapisz_atomowo(&a.dane(rel), &b).await;
+            }
         }
     }
     a.stan.lock().await.airac = kraje["airac"].as_str().unwrap_or("").to_string();
@@ -230,7 +254,7 @@ async fn runda(app: &AppHandle, a: &Apka) -> Result<(), String> {
 
 async fn synchronizuj(app: &AppHandle, a: &Apka, kod: &str, wersja: &str, info: &Value) -> Result<(), String> {
     let lista: HashMap<String, String> = serde_json::from_slice(
-        &a.pobierz(&format!("{STRONA}data/kraje/{kod}.json"), Duration::from_secs(60)).await?,
+        &a.dane_plik(&format!("data/kraje/{kod}.json"), Duration::from_secs(60)).await?,
     )
     .map_err(|e| e.to_string())?;
 
@@ -309,7 +333,7 @@ async fn synchronizuj(app: &AppHandle, a: &Apka, kod: &str, wersja: &str, info: 
 
 /// pobiera opis lotniska i wszystkie jego karty; zwraca (pliki, bajty, liczba kart, błędy)
 async fn lotnisko(a: &Apka, icao: &str) -> Result<(Vec<String>, u64, u64, u64), String> {
-    let surowe = a.pobierz(&format!("{STRONA}data/apt/{icao}.json"), Duration::from_secs(60)).await?;
+    let surowe = a.dane_plik(&format!("data/apt/{icao}.json"), Duration::from_secs(60)).await?;
     let v: Value = serde_json::from_slice(&surowe).map_err(|e| e.to_string())?;
     let od = v["od"].as_str().unwrap_or("").to_string();
     let mut adresy: Vec<String> = v["karty"]
@@ -446,6 +470,215 @@ async fn xplane_adres(a: State<'_, Arc<Apka>>, adres: Option<String>) -> Result<
     Ok(s.xplane.clone())
 }
 
+// ------------------------------------------------------------------ pakiet danych (wydanie „dane” na GitHubie)
+
+const PAKIET_INFO: &str = "https://github.com/samurajank-ui/charts/releases/download/dane/dane.json";
+const PAKIET_ZIP: &str = "https://github.com/samurajank-ui/charts/releases/download/dane/dane.zip";
+
+/// pobiera nowy pakiet, gdy zmieniła się jego wersja; rozpakowuje do katalogu danych
+async fn pakiet(app: &AppHandle, a: &Apka) -> Result<bool, String> {
+    use sha2::{Digest, Sha256};
+    let info: Value = serde_json::from_slice(&a.pobierz(PAKIET_INFO, Duration::from_secs(30)).await?).map_err(|e| e.to_string())?;
+    let wersja = info["wersja"].as_str().unwrap_or("").to_string();
+    if wersja.is_empty() || a.stan.lock().await.pakiet == wersja {
+        return Ok(false);
+    }
+    *a.postep.lock().await = Some(json!({"kraj": "PAKIET", "zrobione": 0, "wszystkie": 1, "rozmiar": info["rozmiar"]}));
+    a.oglos(app).await;
+    let zip = a.pobierz(PAKIET_ZIP, Duration::from_secs(1800)).await;
+    *a.postep.lock().await = None;
+    let zip = zip?;
+    if format!("{:x}", Sha256::digest(&zip)) != wersja {
+        return Err("suma kontrolna pakietu się nie zgadza".into());
+    }
+    let cel = a.dir.join("dane");
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let mut arch = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|e| e.to_string())?;
+        for i in 0..arch.len() {
+            let mut plik = arch.by_index(i).map_err(|e| e.to_string())?;
+            let Some(sc) = plik.enclosed_name() else { continue };
+            let wy = cel.join(sc);
+            if plik.is_dir() {
+                let _ = std::fs::create_dir_all(&wy);
+                continue;
+            }
+            if let Some(d) = wy.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            }
+            let tmp = wy.with_extension("tmp");
+            let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+            std::io::copy(&mut plik, &mut f).map_err(|e| e.to_string())?;
+            drop(f);
+            std::fs::rename(&tmp, &wy).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    {
+        let mut s = a.stan.lock().await;
+        s.pakiet = wersja;
+        s.pakiet_info = json!({"airac": info["airac"], "rozmiar": info["rozmiar"], "czas": teraz(), "zbudowano": info["zbudowano"]});
+    }
+    a.zapisz_stan().await;
+    a.oglos(app).await;
+    Ok(true)
+}
+
+// ------------------------------------------------------------------ mapa offline: pamięć kafelków podkładu (OpenFreeMap, teren)
+
+const OMT_TILEJSON: &str = "https://tiles.openfreemap.org/planet";
+const DEM_SZABLON: &str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+
+fn bezpieczny(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_alphanumeric() || "/._-".contains(c) { c } else { '_' }).collect::<String>().replace("..", "_")
+}
+
+/// klucz w pamięci podręcznej, typ treści, czy najpierw sieć
+fn klucz_kafla(u: &str) -> Option<(String, &'static str, bool)> {
+    if let Some(r) = u.strip_prefix("https://tiles.openfreemap.org/") {
+        let r = r.split('?').next().unwrap_or("");
+        if r == "planet" {
+            return Some(("omt.json".into(), "application/json", true));
+        }
+        if let Some(r) = r.strip_prefix("planet/") {
+            // planet/<wersja>/z/x/y.pbf – wersja pomijana, żeby kafle działały po zmianie wydania
+            let cz: Vec<&str> = r.split('/').collect();
+            if cz.len() >= 4 {
+                return Some((format!("omt/{}", bezpieczny(&cz[cz.len() - 3..].join("/"))), "application/x-protobuf", false));
+            }
+        }
+        if let Some(r) = r.strip_prefix("fonts/") {
+            return Some((format!("fonty/{}", bezpieczny(r)), "application/x-protobuf", false));
+        }
+        return None;
+    }
+    if let Some(r) = u.strip_prefix("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/") {
+        return Some((format!("dem/{}", bezpieczny(r)), "image/png", false));
+    }
+    if u.starts_with("https://overpass-api.de/") || u.starts_with("https://overpass.kumi.systems/") {
+        return Some((format!("osm/{}.json", sha1_smol::Sha1::from(u.split_once("?data=").map(|x| x.1).unwrap_or(u)).digest()), "application/json", false));
+    }
+    None
+}
+
+async fn kafel(a: &Apka, u: &str) -> Result<(Vec<u8>, &'static str), String> {
+    let (klucz, typ, siec_najpierw) = klucz_kafla(u).ok_or("niedozwolony adres")?;
+    let plik = a.dir.join("kafle").join(&klucz);
+    if !siec_najpierw {
+        if let Ok(d) = tokio::fs::read(&plik).await {
+            return Ok((d, typ));
+        }
+    }
+    match a.pobierz(u, Duration::from_secs(if siec_najpierw { 8 } else { 40 })).await {
+        Ok(d) => {
+            let _ = zapisz_atomowo(&plik, &d).await;
+            Ok((d, typ))
+        }
+        Err(e) => tokio::fs::read(&plik).await.map(|d| (d, typ)).map_err(|_| e),
+    }
+}
+
+fn kafle_w_obszarze(s: f64, w: f64, n: f64, e: f64, z: u32) -> Vec<(u32, u32, u32)> {
+    let ile = 2f64.powi(z as i32);
+    let x = |lon: f64| (((lon + 180.0) / 360.0 * ile).floor().max(0.0) as u32).min(ile as u32 - 1);
+    let y = |lat: f64| {
+        let r = lat.clamp(-85.0, 85.0).to_radians();
+        ((((1.0 - (r.tan() + 1.0 / r.cos()).ln() / std::f64::consts::PI) / 2.0) * ile).floor().max(0.0) as u32).min(ile as u32 - 1)
+    };
+    let mut v = Vec::new();
+    for tx in x(w)..=x(e) {
+        for ty in y(n)..=y(s) {
+            v.push((z, tx, ty));
+        }
+    }
+    v
+}
+
+/// pobiera podkład mapy dla obszaru (do przybliżenia zmax) – działa w tle, postęp w zdarzeniu "mapa-postep"
+#[tauri::command]
+async fn mapa_pobierz(app: AppHandle, a: State<'_, Arc<Apka>>, bbox: Vec<f64>, zmax: u32) -> Result<u64, String> {
+    use std::sync::atomic::Ordering;
+    if bbox.len() != 4 {
+        return Err("zły obszar".into());
+    }
+    if a.mapa_trwa.swap(true, Ordering::SeqCst) {
+        return Err("pobieranie mapy już trwa".into());
+    }
+    let a = a.inner().clone();
+    let tj: Value = match kafel(&a, OMT_TILEJSON).await.and_then(|(d, _)| serde_json::from_slice(&d).map_err(|e| e.to_string())) {
+        Ok(v) => v,
+        Err(e) => {
+            a.mapa_trwa.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
+    };
+    let szablon = tj["tiles"][0].as_str().unwrap_or("").to_string();
+    let (s, w, n, e) = (bbox[0], bbox[1], bbox[2], bbox[3]);
+    let mut adresy: Vec<String> = Vec::new();
+    for z in 0..=zmax.min(14) {
+        for (z, x, y) in kafle_w_obszarze(s, w, n, e, z) {
+            adresy.push(szablon.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string()));
+        }
+    }
+    for z in 0..=zmax.min(10) {
+        for (z, x, y) in kafle_w_obszarze(s, w, n, e, z) {
+            adresy.push(DEM_SZABLON.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string()));
+        }
+    }
+    for f in ["Noto%20Sans%20Regular", "Noto%20Sans%20Bold", "Noto%20Sans%20Italic"] {
+        for r in ["0-255", "256-511", "8192-8447", "9472-9727"] {
+            adresy.push(format!("https://tiles.openfreemap.org/fonts/{f}/{r}.pbf"));
+        }
+    }
+    let wszystkie = adresy.len() as u64;
+    tauri::async_runtime::spawn(async move {
+        let zrobione = std::sync::atomic::AtomicU64::new(0);
+        let bajty = std::sync::atomic::AtomicU64::new(0);
+        futures::stream::iter(adresy)
+            .for_each_concurrent(8, |u| {
+                let (a, app, zrobione, bajty) = (&a, &app, &zrobione, &bajty);
+                async move {
+                    if let Ok((d, _)) = kafel(a, &u).await {
+                        bajty.fetch_add(d.len() as u64, Ordering::Relaxed);
+                    }
+                    let z = zrobione.fetch_add(1, Ordering::Relaxed) + 1;
+                    if z % 40 == 0 || z == wszystkie {
+                        let _ = app.emit("mapa-postep", json!({"zrobione": z, "wszystkie": wszystkie, "bajty": bajty.load(Ordering::Relaxed)}));
+                    }
+                }
+            })
+            .await;
+        a.mapa_trwa.store(false, Ordering::SeqCst);
+        let _ = app.emit("mapa-postep", json!({"zrobione": wszystkie, "wszystkie": wszystkie, "koniec": true}));
+    });
+    Ok(wszystkie)
+}
+
+fn rozmiar_katalogu(p: &Path) -> u64 {
+    let mut s = 0;
+    if let Ok(rd) = std::fs::read_dir(p) {
+        for w in rd.flatten() {
+            let m = match w.metadata() { Ok(m) => m, Err(_) => continue };
+            s += if m.is_dir() { rozmiar_katalogu(&w.path()) } else { m.len() };
+        }
+    }
+    s
+}
+
+#[tauri::command]
+async fn mapa_rozmiar(a: State<'_, Arc<Apka>>) -> Result<Value, String> {
+    let dir = a.dir.join("kafle");
+    let b = tauri::async_runtime::spawn_blocking(move || rozmiar_katalogu(&dir)).await.unwrap_or(0);
+    Ok(json!({"bajty": b, "trwa": a.mapa_trwa.load(std::sync::atomic::Ordering::SeqCst)}))
+}
+
+#[tauri::command]
+async fn mapa_usun(a: State<'_, Arc<Apka>>) -> Result<(), String> {
+    let _ = tokio::fs::remove_dir_all(a.dir.join("kafle")).await;
+    Ok(())
+}
+
 // ------------------------------------------------------------------ protokół karty://
 
 fn odpowiedz(kod: u16, typ: &str, tresc: Vec<u8>) -> http::Response<Vec<u8>> {
@@ -498,6 +731,15 @@ async fn obsluz(a: &Apka, req: http::Request<Vec<u8>>) -> http::Response<Vec<u8>
         };
     }
 
+    // podkład mapy i stanowiska (OSM) – z pamięci na dysku, żeby działały bez internetu
+    if sciezka == "kafel" {
+        let u = parametry.get("u").cloned().unwrap_or_default();
+        return match kafel(a, &u).await {
+            Ok((d, typ)) => odpowiedz(200, typ, d),
+            Err(e) => odpowiedz(404, "text/plain", e.into_bytes()),
+        };
+    }
+
     // dane na żywo (VATSIM, IVAO, METAR) – przez aplikację, bo część serwerów nie pozwala na CORS
     if sciezka == "siec" {
         let u = parametry.get("u").cloned().unwrap_or_default();
@@ -505,6 +747,13 @@ async fn obsluz(a: &Apka, req: http::Request<Vec<u8>>) -> http::Response<Vec<u8>
         const DOZWOLONE: [&str; 7] = ["data.vatsim.net", "metar.vatsim.net", "api.ivao.aero", "aviationweather.gov", "overpass-api.de", "overpass.kumi.systems", "www.simbrief.com"];
         if !DOZWOLONE.contains(&host) {
             return odpowiedz(403, "text/plain", b"niedozwolony adres".to_vec());
+        }
+        if host.starts_with("overpass") {
+            // stanowiska lotnisk: zapamiętane na dysku (rzadko się zmieniają) – działają też offline
+            return match kafel(a, &u).await {
+                Ok((d, typ)) => odpowiedz(200, typ, d),
+                Err(e) => odpowiedz(502, "text/plain", e.into_bytes()),
+            };
         }
         return match a.pobierz(&u, Duration::from_secs(70)).await {
             Ok(d) => {
@@ -520,8 +769,8 @@ async fn obsluz(a: &Apka, req: http::Request<Vec<u8>>) -> http::Response<Vec<u8>
     }
     let typ = if sciezka.ends_with(".json") { "application/json" } else { "application/octet-stream" };
     let lokalny = a.dane(&sciezka);
-    // lotniska z krajów offline: zawsze wersja z dysku (zgodna z pobranymi kartami)
-    if sciezka.starts_with("data/apt/") {
+    // lotniska z krajów offline: zawsze wersja z dysku (zgodna z pobranymi kartami); z pakietem – wszystko z dysku
+    if sciezka.starts_with("data/apt/") || !a.stan.lock().await.pakiet.is_empty() {
         if let Ok(d) = tokio::fs::read(&lokalny).await {
             return odpowiedz(200, typ, d);
         }
@@ -674,13 +923,14 @@ pub fn run() {
                 blad: Mutex::new(String::new()),
                 klient,
                 budzik: Notify::new(),
+                mapa_trwa: std::sync::atomic::AtomicBool::new(false),
             });
             app.manage(a.clone());
             tauri::async_runtime::spawn(petla(app.handle().clone(), a.clone()));
             tauri::async_runtime::spawn(xplane(app.handle().clone(), a));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj])
+        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj, mapa_pobierz, mapa_rozmiar, mapa_usun])
         .run(tauri::generate_context!())
         .expect("nie udało się uruchomić aplikacji");
 }
