@@ -257,7 +257,10 @@
         for (let proba = 0; proba < 4; proba++) {
           try {
             const r = await fetch(siec(`${SERWERY[proba % 2]}?data=${q}`), { cache: "no-store" });
-            if (r.ok) return (await r.json()).elements || [];
+            if (r.ok) {
+              const d = await r.json();
+              if (!(d.remark && /error|timed out|timeout/i.test(d.remark))) return d.elements || [];
+            }
           } catch { /* ponów */ }
           await czekaj(1500 * (proba + 1));
         }
@@ -326,8 +329,8 @@
           }
           L.polyline(g, { color: "#f2c200", weight: 1.4, interactive: false }).addTo(wPlyta);
         } else if (a === "parking_position" || a === "stand") {
-          if (ref) {
-            const st = stanowiska.get(ref) || stanowiska.set(ref, { konce: [], srodki: [] }).get(ref);
+          {
+            const st = stanowiska.get(ref || "#" + e.id) || stanowiska.set(ref || "#" + e.id, { konce: [], srodki: [] }).get(ref || "#" + e.id);
             if (zamk) st.srodki.push([g.reduce((x, q) => x + q[0], 0) / g.length, g.reduce((x, q) => x + q[1], 0) / g.length]);
             else st.konce.push(g[0], g[g.length - 1]);
           }
@@ -337,7 +340,7 @@
         }
       } else if (e.type === "node" && bp.contains([e.lat, e.lon])) {
         if (a === "parking_position" || a === "stand") {
-          if (ref) (stanowiska.get(ref) || stanowiska.set(ref, { konce: [], srodki: [] }).get(ref)).wezel = [e.lat, e.lon];
+          (stanowiska.get(ref || "#" + e.id) || stanowiska.set(ref || "#" + e.id, { konce: [], srodki: [] }).get(ref || "#" + e.id)).wezel = [e.lat, e.lon];
         } else if (a === "holding_position") {
           L.circleMarker([e.lat, e.lon], { radius: 3, color: "#e02020", weight: 2, fillOpacity: 1, interactive: false }).addTo(wPlyta);
           if (ref && z >= 16) etykiety.push(etyk([e.lat, e.lon], ref, "hp"));
@@ -346,7 +349,8 @@
       }
     }
     // jeden numer na stanowisko, w miejscu postoju: punkt stanowiska z OSM, środek obrysu albo koniec linii dojazdu dalej od drogi kołowania
-    if (z >= 16) {
+    // przybliżenie 14: punkty stanowisk; od 15: numery (gdy numer nie mieści się albo go brak – punkt)
+    {
       const zajete = [];
       const wolne = (ll) => {
         const p = mapa.latLngToContainerPoint(ll);
@@ -357,7 +361,9 @@
       for (const [ref, st] of stanowiska) {
         let cel = st.wezel || st.srodki[0];
         if (!cel && st.konce.length) cel = st.konce.reduce((best, q) => (odlTw(q) > odlTw(best) ? q : best), st.konce[0]);
-        if (cel && wolne(cel)) etykiety.push(etyk(cel, ref, "st"));
+        if (!cel) continue;
+        if (z >= 15 && !ref.startsWith("#") && wolne(cel)) etykiety.push(etyk(cel, ref, "st"));
+        else L.circleMarker(cel, { radius: z >= 15 ? 2.5 : 2, color: "#b0007f", weight: 1.2, fillColor: "#ff4fc4", fillOpacity: 0.95, interactive: false }).addTo(wPlyta);
       }
     }
     for (const m of etykiety.slice(0, 800)) m.addTo(wPlyta);

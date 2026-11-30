@@ -567,12 +567,21 @@ async fn kafel(a: &Apka, u: &str) -> Result<(Vec<u8>, &'static str), String> {
     let plik = a.dir.join("kafle").join(&klucz);
     if !siec_najpierw {
         if let Ok(d) = tokio::fs::read(&plik).await {
-            return Ok((d, typ));
+            if !d.is_empty() {
+                return Ok((d, typ));
+            }
         }
     }
-    match a.pobierz(u, Duration::from_secs(if siec_najpierw { 8 } else { 40 })).await {
+    match a.pobierz(u, Duration::from_secs(if siec_najpierw { 8 } else { 90 })).await {
         Ok(d) => {
-            let _ = zapisz_atomowo(&plik, &d).await;
+            // odpowiedzi Overpass z błędem (przeciążenie, limit czasu) nie zapamiętujemy – inaczej stanowiska nie pokazałyby się nigdy
+            let blad_osm = klucz.starts_with("osm/") && {
+                let t = String::from_utf8_lossy(&d[..d.len().min(4000)]).to_lowercase();
+                t.contains("\"remark\"") && (t.contains("error") || t.contains("timed out") || t.contains("timeout"))
+            };
+            if !blad_osm && !d.is_empty() {
+                let _ = zapisz_atomowo(&plik, &d).await;
+            }
             Ok((d, typ))
         }
         Err(e) => tokio::fs::read(&plik).await.map(|d| (d, typ)).map_err(|_| e),
