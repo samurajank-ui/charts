@@ -9,6 +9,9 @@ on:
       grep:
         description: "Filtr linków (regex), opcjonalnie"
         required: false
+      pelny:
+        description: "Wypisz całą odpowiedź JSON (tak/nie)"
+        required: false
 
 jobs:
   diag:
@@ -22,5 +25,6 @@ jobs:
       - env:
           URLS: ${{ inputs.urls }}
           GREP: ${{ inputs.grep }}
+          PELNY: ${{ inputs.pelny == 'tak' && '1' || '' }}
         run: |
           if [ -n "$GREP" ]; then python scripts/diagnoza.py $URLS --grep "$GREP"; else python scripts/diagnoza.py $URLS; fi

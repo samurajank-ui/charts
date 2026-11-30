@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Pomocnik: pobiera podane adresy i wypisuje status, tytuł, linki (href | tekst) i początek tekstu.
 Użycie: python scripts/diagnoza.py URL [URL ...]   (filtr linków: --grep wzorzec)"""
+import os
 import re
 import sys
 import warnings
@@ -47,7 +48,7 @@ for u in args:
                 print("  ...", t[max(0, m.start() - 300): m.end() + 300].replace("\n", " "))
                 if m.start() > 2_000_000:
                     break
-        print("RAW:", t[:5000])
+        print("RAW:", t if os.environ.get("PELNY") else t[:5000])
         continue
     if "html" not in (r.headers.get("content-type") or "") and not r.text.lstrip().startswith("<"):
         if "text" in (r.headers.get("content-type") or "") or u.endswith((".dat", ".txt")):
