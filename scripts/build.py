@@ -1389,6 +1389,50 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
 
 
 # ---------------------------------------------------------------- lista lotnisk (OurAirports, public domain)
+def _data_w_sciezce(u):
+    """Najpóźniejsza data zapisana w ścieżce adresu (2026-11-26, 2026_11_26, 261127) albo None."""
+    sc = unquote(urlparse(u).path)
+    daty = []
+    for m in re.finditer(r"(20\d\d)[-_.](\d\d)[-_.](\d\d)", sc):
+        try:
+            daty.append(dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+        except ValueError:
+            pass
+    if not daty:
+        for m in re.finditer(r"(?<![\d])(\d\d)(\d\d)(\d\d)(?![\d])", sc):
+            try:
+                daty.append(dt.date(2000 + int(m.group(1)), int(m.group(2)), int(m.group(3))))
+            except ValueError:
+                pass
+    return max(daty) if daty else None
+
+
+def usun_duplikaty_wydan(wynik):
+    """Ten sam plik karty (nazwa .pdf) z kilku wydań AIP w jednym lotnisku: zostaje wersja z najnowszą
+    obowiązującą datą w ścieżce (przyszłe wydania i stare kopie wypadają). Zwraca liczbę usuniętych."""
+    dzis, usun = dt.date.today(), 0
+    for l in wynik["lotniska"].values():
+        grupy = {}
+        for k in l["karty"]:
+            plik = urlparse(k["u"]).path.rsplit("/", 1)[-1].lower()
+            if plik.endswith(".pdf"):
+                grupy.setdefault(plik, []).append(k)
+        wyrzuc = set()
+        for lst in grupy.values():
+            if len(lst) < 2:
+                continue
+            ocena = []
+            for k in lst:
+                d = _data_w_sciezce(k["u"])
+                ocena.append(((d is not None and d <= dzis), d or dt.date.min, k["u"]))
+            naj = max(ocena)[2]
+            wyrzuc |= {k["u"] for k in lst if k["u"] != naj}
+        if wyrzuc:
+            usun += len(wyrzuc)
+            l["karty"] = [k for k in l["karty"] if k["u"] not in wyrzuc]
+    return usun
+
+
 def lista_lotnisk():
     try:
         r = get("https://davidmegginson.github.io/ourairports-data/airports.csv", timeout=120)
@@ -1473,6 +1517,10 @@ def main():
                 for l in wynik["lotniska"].values():
                     for k in l["karty"]:
                         k["_faa"] = True
+            else:
+                nd = usun_duplikaty_wydan(wynik)
+                if nd:
+                    log(f"    usunięto {nd} kopii kart z innych wydań AIP")
             n_kart = sum(len(l["karty"]) for l in wynik["lotniska"].values())
             log(f"   OK: {len(wynik['lotniska'])} lotnisk, {n_kart} kart, cykl {wynik['cykl']} ({time.time()-t0:.0f}s)")
             st = {"id": z["id"], "nazwa": z["nazwa"], "ok": True, "cykl": wynik["cykl"], "od": wynik["od"],
@@ -1519,10 +1567,11 @@ def main():
             + (f" | tekst karty bez MCDU: {next((cache[k['u']]['x'] for _, k in ss if isinstance(cache.get(k['u']), dict) and cache[k['u']].get('x')), '')[:300]!r}" if bez else "")
             + (f" | przykłady nazw ogólnych: {[(i, k['n'], k.get('o', '')[:35]) for i, k in zapas[:4]]}" if zapas else ""))
         # duplikaty: ten sam plik karty (nazwa pliku) kilka razy w jednym lotnisku = kilka wydań AIP naraz
-        pliki = Counter((i, k["u"].rsplit("/", 1)[-1].split("?")[0]) for i, k in wsz)
+        _pl = lambda u: (urlparse(u).path.rsplit("/", 1)[-1] if urlparse(u).path.lower().endswith(".pdf") else u)
+        pliki = Counter((i, _pl(k["u"])) for i, k in wsz)
         dup = len(wsz) - len(pliki)
         if dup > max(3, len(wsz) // 20):
-            przyk = [k["u"] for i, k in wsz if pliki[(i, k["u"].rsplit("/", 1)[-1].split("?")[0])] > 1][:2]
+            przyk = [k["u"] for i, k in wsz if pliki[(i, _pl(k["u"]))] > 1][:2]
             log(f"   ! {z['id']}: {dup} powtórzonych plików kart (kilka wydań AIP?) np. {przyk}")
 
     # pamięć podręczna procedur: tylko adresy z bieżącej bazy (stare cykle wypadają)
