@@ -20,6 +20,8 @@ reqwest = { version = "0.12", default-features = false, features = ["default-tls
 tokio = { version = "1", features = ["sync", "time", "fs", "macros", "net"] }
 futures = "0.3"
 sha1_smol = "1"
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 percent-encoding = "2"
 
 [profile.release]

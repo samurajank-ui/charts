@@ -585,6 +585,66 @@ async fn aktualizuj_teraz(a: State<'_, Arc<Apka>>) -> Result<(), String> {
     Ok(())
 }
 
+// ------------------------------------------------------------------ aktualizacja aplikacji (wydanie „aplikacja” na GitHubie)
+
+const WYDANIE_APLIKACJI: &str = "https://api.github.com/repos/samurajank-ui/charts/releases/tags/aplikacja";
+
+fn wersja_liczby(v: &str) -> Vec<u64> {
+    v.split('.').map(|x| x.trim().parse::<u64>().unwrap_or(0)).collect()
+}
+
+/// sprawdza, czy na GitHubie jest nowsza wersja: {obecna, nowa, jest, url, sha256}
+#[tauri::command]
+async fn aktualizacja_sprawdz(app: AppHandle, a: State<'_, Arc<Apka>>) -> Result<Value, String> {
+    let obecna = app.package_info().version.to_string();
+    let r = a
+        .klient
+        .get(WYDANIE_APLIKACJI)
+        .header("Accept", "application/vnd.github+json")
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err(format!("HTTP {}", r.status().as_u16()));
+    }
+    let v: Value = serde_json::from_slice(&r.bytes().await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    for asset in v["assets"].as_array().cloned().unwrap_or_default() {
+        let nazwa = asset["name"].as_str().unwrap_or("");
+        // Charty_0.1.123_x64-setup.exe
+        if let Some(reszta) = nazwa.strip_prefix("Charty_").and_then(|x| x.strip_suffix("_x64-setup.exe")) {
+            if reszta == "0.1.0" {
+                continue; // kopia pod starym linkiem
+            }
+            let jest = wersja_liczby(reszta) > wersja_liczby(&obecna);
+            return Ok(json!({
+                "obecna": obecna, "nowa": reszta, "jest": jest,
+                "url": asset["browser_download_url"], "sha256": asset["digest"].as_str().unwrap_or("").trim_start_matches("sha256:"),
+            }));
+        }
+    }
+    Ok(json!({"obecna": obecna, "jest": false}))
+}
+
+/// pobiera instalator, sprawdza sumę SHA-256 i uruchamia go (tryb z paskiem postępu), po czym zamyka aplikację
+#[tauri::command]
+async fn aktualizacja_instaluj(app: AppHandle, a: State<'_, Arc<Apka>>, url: String, sha256: String) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    if !url.starts_with("https://github.com/samurajank-ui/charts/releases/download/") {
+        return Err("niedozwolony adres".into());
+    }
+    let dane = a.pobierz(&url, Duration::from_secs(900)).await?;
+    let suma = format!("{:x}", Sha256::digest(&dane));
+    if !sha256.is_empty() && suma != sha256.to_lowercase() {
+        return Err("suma kontrolna pobranego pliku się nie zgadza – przerwano".into());
+    }
+    let plik = std::env::temp_dir().join("Charty-aktualizacja.exe");
+    tokio::fs::write(&plik, &dane).await.map_err(|e| e.to_string())?;
+    std::process::Command::new(&plik).args(["/P", "/R"]).spawn().map_err(|e| e.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -620,7 +680,7 @@ pub fn run() {
             tauri::async_runtime::spawn(xplane(app.handle().clone(), a));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres])
+        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj])
         .run(tauri::generate_context!())
         .expect("nie udało się uruchomić aplikacji");
 }

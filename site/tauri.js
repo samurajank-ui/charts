@@ -17,6 +17,25 @@
     window.POZYCJA = ev.payload;
     window.dispatchEvent(new CustomEvent("pozycja", { detail: ev.payload }));
   });
+  // ---------------------------------------------------------------- aktualizacja aplikacji
+  async function sprawdzAktualizacje() {
+    let w; try { w = await T.core.invoke("aktualizacja_sprawdz"); } catch { return; }
+    if (!w || !w.jest || document.getElementById("aktualizacja")) return;
+    const d = document.createElement("div");
+    d.id = "aktualizacja";
+    d.innerHTML = `<div><b>Dostępna nowa wersja ${w.nowa}</b><span>Masz ${w.obecna}. Instalacja zajmie chwilę, aplikacja uruchomi się ponownie.</span></div>
+      <button class="btn btn-glowny" id="akt-tak">Zainstaluj teraz</button><button class="btn" id="akt-nie">Później</button>`;
+    document.body.appendChild(d);
+    d.querySelector("#akt-nie").onclick = () => d.remove();
+    d.querySelector("#akt-tak").onclick = async (e) => {
+      e.target.disabled = true; e.target.textContent = "Pobieranie…";
+      try { await T.core.invoke("aktualizacja_instaluj", { url: w.url, sha256: w.sha256 || "" }); }
+      catch (err) { e.target.disabled = false; e.target.textContent = "Spróbuj ponownie"; d.querySelector("span").textContent = "Błąd: " + err; }
+    };
+  }
+  setTimeout(sprawdzAktualizacje, 8000);
+  setInterval(sprawdzAktualizacje, 6 * 3600 * 1000);
+
   window.KARTY_XPLANE = (adres) => T.core.invoke("xplane_adres", { adres: adres ?? null });
 
   // linki zewnętrzne otwieraj w przeglądarce systemowej

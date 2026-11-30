@@ -457,3 +457,17 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 .mp-kafel.qnh { border-color: rgba(78,166,255,.35); background: linear-gradient(135deg, rgba(78,166,255,.12), var(--panel2)); }
 .mp-kafel .laduje { color: var(--szary2); }
 .mp-kafle-czas { grid-column: 1 / -1; font-size: 11px; color: var(--szary); text-align: right; }
+
+/* aplikacja: komunikat o nowej wersji */
+#aktualizacja { position: fixed; right: 18px; bottom: 18px; z-index: 3000; display: flex; align-items: center; gap: 10px; max-width: 520px;
+  padding: 14px 16px; border-radius: 14px; background: rgba(22,32,44,.98); border: 1px solid rgba(78,166,255,.45); box-shadow: var(--cien); }
+#aktualizacja > div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#aktualizacja span { font-size: 12px; color: var(--szary); }
+
+/* automatyczne karty według fazy lotu */
+#auto-karty.wl { border-color: rgba(255,47,179,.55); background: rgba(255,47,179,.1); color: #ffd0ee; }
+#auto-komunikat { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 2500;
+  padding: 10px 16px; border-radius: 12px; background: rgba(22,32,44,.97); border: 1px solid rgba(255,47,179,.45); box-shadow: var(--cien);
+  font-size: 13px; transition: opacity .25s, transform .25s; }
+#auto-komunikat.widac { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#auto-komunikat b { color: #ffd0ee; margin-right: 6px; }
