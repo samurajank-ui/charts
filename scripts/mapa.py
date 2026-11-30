@@ -6,6 +6,7 @@ Sektory VATSpy/SimAware służą też dla IVAO (te same kody FIR)."""
 import csv
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -142,6 +143,39 @@ CACHE_OAIP = os.path.join(ROOT, "cache", "openaip.json")
 WAZNOSC = 7 * 86400     # dane OpenAIP odświeżane raz w tygodniu
 
 
+def _dp(pts, tol):
+    """Douglas-Peucker na [lat, lon]"""
+    if len(pts) < 3:
+        return pts
+    (y1, x1), (y2, x2) = pts[0], pts[-1]
+    dx, dy = x2 - x1, y2 - y1
+    dl = math.hypot(dx, dy) or 1e-12
+    imax, dmax = 0, 0.0
+    for i in range(1, len(pts) - 1):
+        y, x = pts[i]
+        d = abs(dy * (x - x1) - dx * (y - y1)) / dl
+        if d > dmax:
+            imax, dmax = i, d
+    if dmax <= tol:
+        return [pts[0], pts[-1]]
+    return _dp(pts[:imax + 1], tol)[:-1] + _dp(pts[imax:], tol)
+
+
+def uprosc(geom, tol):
+    """uproszczenie pierścieni wielokątów (pierścień zamknięty dzielony na dwie połowy)"""
+    wyn = []
+    for poly in geom:
+        np_ = []
+        for r in poly:
+            if len(r) < 10:
+                np_.append(r); continue
+            pol = len(r) // 2
+            nr = _dp(r[:pol + 1], tol)[:-1] + _dp(r[pol:], tol)
+            np_.append(nr if len(nr) >= 4 else r)
+        wyn.append(np_)
+    return wyn
+
+
 def _granica(l):
     """{value, unit, referenceDatum} -> 'GND' / '2500 ft MSL' / 'FL95'"""
     if not isinstance(l, dict):
@@ -210,7 +244,7 @@ def vfr():
     widziane = set()
     for kraj, d in c["kraje"].items():
         for a in d.get("airspaces", []):
-            g = zaokr(a.get("geometry"), 3)
+            g = uprosc(zaokr(a.get("geometry"), 3), 0.0008)
             if not g or a.get("_id") in widziane:
                 continue
             widziane.add(a.get("_id"))

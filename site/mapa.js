@@ -131,7 +131,7 @@
       widoczne.push(a);
       if (widoczne.length > 2500) break;
     }
-    const etykiety = widoczne.length <= 300;
+    const etykiety = widoczne.length <= 180;
     const chciane = new Map();
     for (const a of widoczne) chciane.set(a[0] + (etykiety ? "|e" : ""), () => {
       const m = L.circleMarker([a[1], a[2]], {
@@ -170,6 +170,20 @@
     return VFR_KAFLE.get(k);
   }
   let vfrNr = 0;
+  // upraszczanie wielokąta: pomija punkty bliżej niż tol (stopnie) od poprzedniego zachowanego
+  function uprosc(poly, tol) {
+    const t2 = tol * tol;
+    return poly.map((czesc) => czesc.map((ring) => {
+      if (ring.length < 8) return ring;
+      const out = [ring[0]];
+      for (let i = 1; i < ring.length - 1; i++) {
+        const o = out[out.length - 1], q = ring[i];
+        if ((q[0] - o[0]) ** 2 + (q[1] - o[1]) ** 2 >= t2) out.push(q);
+      }
+      out.push(ring[ring.length - 1]);
+      return out.length >= 4 ? out : ring;
+    }));
+  }
   async function rysujVfr() {
     if (!mapa || !VFR_IDX) return;
     const nr = ++vfrNr, z = mapa.getZoom(), b = mapa.getBounds();
@@ -191,7 +205,10 @@
         if (chciane.has("a" + a.i) || POMIN_P.has(a.t) || !warstwyVfr[grupaP(a.t)]) continue;
         if (!a.bb) a.bb = L.latLngBounds(a.x.flat(2));          // granice liczone raz na strefę
         if (!bp.intersects(a.bb)) continue;
-        chciane.set("a" + a.i, () => L.polygon(a.x, { ...stylP(a.t), interactive: true, smoothFactor: 1.5 })
+        // przy oddaleniu uproszczony kształt (mniej punktów = płynniejsze przesuwanie i zoom)
+        const tol = z <= 6 ? 0.02 : z <= 7 ? 0.01 : z <= 8 ? 0.004 : 0;
+        const geo = tol ? (a["u" + tol] || (a["u" + tol] = uprosc(a.x, tol))) : a.x;
+        chciane.set("a" + a.i + "|" + tol, () => L.polygon(geo, { ...stylP(a.t), interactive: true, smoothFactor: 1.5 })
           .bindPopup(`<b>${esc(a.n)}</b><br>${esc(TYP_P[a.t] || "")}${KLASA[a.k] ? " · klasa " + KLASA[a.k] : ""}<br>${esc(a.d || "?")} – ${esc(a.g || "?")}`));
       }
       if (warstwyVfr.p && z >= 8) for (const p of d.p) {
