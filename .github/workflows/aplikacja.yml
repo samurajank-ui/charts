@@ -25,7 +25,9 @@ jobs:
           workspaces: "app/src-tauri -> target"
       - name: Numer wersji (0.1.<numer budowania>)
         shell: bash
-        run: sed -i 's/"version": "0.1.0"/"version": "0.1.${{ github.run_number }}"/' app/src-tauri/tauri.conf.json && grep '"version"' app/src-tauri/tauri.conf.json
+        run: |
+          sed -i 's/"version": "0.1.0"/"version": "0.1.${{ github.run_number }}"/' app/src-tauri/tauri.conf.json
+          grep '"version"' app/src-tauri/tauri.conf.json
       - name: Budowanie instalatora
         working-directory: app/src-tauri
         run: npx -y @tauri-apps/cli@2 build
