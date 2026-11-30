@@ -29,7 +29,7 @@ const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131
             wynik = "BRAK " + JSON.stringify(ile);
             if (process.env.DEBUG) {
               const t = tc.items.map((i) => i.str).filter((x) => /\d/.test(x) && /[°NSEW'"]/.test(x)).slice(0, 25);
-              wynik += "\n      teksty: " + JSON.stringify(t).slice(0, 900);
+              wynik += "\n      teksty: " + JSON.stringify(t).slice(0, 900) + "\n      elementów: " + tc.items.length + " stron: " + doc.numPages + " np: " + JSON.stringify(tc.items.slice(0, 40).map((i) => i.str)).slice(0, 600);
             }
           }
           else {
