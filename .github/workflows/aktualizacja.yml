@@ -19,7 +19,7 @@ on:
     paths: ["site/**"]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -69,6 +69,20 @@ jobs:
         run: |
           echo '### Stan źródeł' >> $GITHUB_STEP_SUMMARY
           python -c "import json;s=json.load(open('site/data/status.json'));[print(f\"- {'✅' if z['ok'] else '❌'} **{z['nazwa']}** – \" + (f\"{z['lotnisk']} lotnisk, {z['kart']} kart, AIRAC {z['cykl']}\" if z['ok'] else z['blad'])) for z in s['zrodla']]" >> $GITHUB_STEP_SUMMARY || true
+      - name: Pakiet danych dla aplikacji (offline)
+        if: ${{ success() && !inputs.limit && !inputs.tylko }}
+        run: python scripts/pakiet.py || echo "::warning::pakiet danych – błąd"
+      - name: Wydanie pakietu danych
+        if: ${{ env.PAKIET == '1' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dane
+          name: "Charty – pakiet danych dla aplikacji"
+          body: "Spis kart, MCDU, lotniska, strefy VFR i sektory – aplikacja pobiera ten pakiet sama przy nowym AIRAC (raz na dobę)."
+          make_latest: false
+          files: |
+            pakiet/dane.zip
+            pakiet/dane.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
