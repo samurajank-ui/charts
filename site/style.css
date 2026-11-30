@@ -392,3 +392,48 @@ input[type="checkbox"]:disabled { opacity: .4; }
 .pl-pkt.toc i { border-radius: 50%; transform: none; background: #d4119a; }
 .pl-apt span { display: inline-block; transform: translate(-50%, -140%); font: 800 12.5px var(--mono); color: #fff; background: #d4119a; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .pl-bez-nazw .pl-pkt span { display: none; }
+
+/* zakładka „Loty” */
+#loty-widok { position: fixed; top: var(--wys-top); left: 0; right: 0; bottom: 0; z-index: 4; overflow: auto;
+  background: radial-gradient(1000px 500px at 80% -10%, rgba(212,17,154,.08), transparent 60%), radial-gradient(900px 500px at 0% 0%, rgba(78,166,255,.07), transparent 60%), var(--tlo2); }
+body.widok-lotow #app { visibility: hidden; }
+body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color: rgba(212,17,154,.5); color: #ffd0ee; }
+.loty-wnetrze { max-width: 1180px; margin: 0 auto; padding: 28px 24px 60px; display: flex; flex-direction: column; gap: 18px; }
+.loty-gora { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.loty-gora h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -.02em; }
+.loty-gora p { margin: 0; font-size: 13.5px; }
+.loty-pobierz { min-width: 460px; }
+.loty-pobierz input { height: 38px; }
+.loty-pobierz .btn { height: 38px; }
+.loty-staty { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.stat { padding: 16px 18px; border-radius: var(--r2); background: var(--panel2); border: 1px solid var(--linia); display: flex; flex-direction: column; gap: 2px; }
+.stat b { font: 750 26px var(--mono); letter-spacing: -.02em; }
+.stat span { font-size: 12px; color: var(--szary); }
+.loty-akt { padding: 18px; border-radius: 16px; border: 1px solid rgba(212,17,154,.35); display: flex; flex-direction: column; gap: 12px;
+  background: linear-gradient(135deg, rgba(212,17,154,.1), rgba(78,166,255,.05)); box-shadow: var(--cien); }
+.la-naglowek { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.la-naglowek b { font: 750 20px var(--mono); }
+.loty-akt .pill.airac { background: rgba(212,17,154,.18); border-color: rgba(212,17,154,.4); color: #ffc2ea; }
+.pl-loty.duze .pl-lot { padding: 12px 14px; }
+.pl-loty.duze .pl-lot b { font-size: 20px; }
+.la-akcje { display: flex; gap: 8px; flex-wrap: wrap; }
+.loty-kolumny { display: grid; grid-template-columns: 1fr 300px; gap: 18px; align-items: start; }
+.loty-historia, .loty-boczne { padding: 16px 18px; border-radius: var(--r2); background: var(--panel); border: 1px solid var(--linia); }
+.loty-historia h2, .loty-boczne h2 { margin: 0 0 12px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--szary); }
+.loty-boczne h2:not(:first-child) { margin-top: 20px; }
+.loty-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
+.loty-tab th { text-align: left; font-size: 11px; font-weight: 600; color: var(--szary); padding: 0 10px 8px; border-bottom: 1px solid var(--linia); }
+.loty-tab td { padding: 8px 10px; border-bottom: 1px solid var(--linia); white-space: nowrap; }
+.loty-tab tr[data-id] { cursor: pointer; transition: background .12s; }
+.loty-tab tr[data-id]:hover { background: rgba(255,255,255,.03); }
+.loty-tab tr.akt { background: rgba(212,17,154,.08); box-shadow: inset 3px 0 0 #d4119a; }
+.loty-tab .mono { font-family: var(--mono); }
+.loty-tab .akcje { text-align: right; }
+.loty-tab .akcje .btn { width: 30px; height: 30px; }
+.loty-tab .akcje .ik { width: 15px; height: 15px; }
+.loty-jak { margin: 0; padding-left: 18px; color: var(--tekst2); font-size: 12.5px; display: flex; flex-direction: column; gap: 8px; }
+.pl-wiecej { font-size: 12.5px; font-weight: 600; }
+.sl-wiecej { margin-left: auto; text-transform: none; letter-spacing: 0; font: 600 12px var(--mono); }
+#sekcja-lot { border-color: rgba(212,17,154,.35); background: linear-gradient(135deg, rgba(212,17,154,.08), var(--panel2)); }
+#sekcja-lot .pl-loty { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) { .loty-staty { grid-template-columns: 1fr 1fr; } .loty-kolumny { grid-template-columns: 1fr; } .loty-pobierz { min-width: 0; width: 100%; } .loty-historia { overflow-x: auto; } }

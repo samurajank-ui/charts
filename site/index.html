@@ -43,6 +43,7 @@
     <ul id="podpowiedzi" role="listbox" hidden></ul>
   </div>
   <nav class="top-akcje">
+    <a id="loty-przycisk" class="btn" href="#loty" title="Plany lotów z SimBrief i historia lotów (L)"><svg class="ik"><use href="#i-samolot"/></svg><span>Loty</span></a>
     <a id="mapa-przycisk" class="btn" href="#mapa" title="Mapa VFR z ATC VATSIM/IVAO (M)"><svg class="ik"><use href="#i-mapa"/></svg><span>Mapa</span></a>
     <button id="noc" class="btn btn-ikona" title="Tryb nocny kart (N)"><svg class="ik"><use href="#i-ksiezyc"/></svg></button>
   </nav>
@@ -158,6 +159,8 @@
     </aside>
   </div>
 </section>
+
+<section id="loty-widok" hidden></section>
 <script src="tauri.js"></script>
 <script src="app.js"></script>
 <script src="vendor/leaflet/leaflet.js"></script>

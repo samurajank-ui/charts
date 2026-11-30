@@ -126,9 +126,10 @@ function liczba(kat) {
   return apt.karty.filter((k) => k.c === kat).length;
 }
 function rysujZakladki() {
-  const kats = ["ALL", ...KOLEJ, ...(pinezki().length ? ["PIN"] : [])];
+  const kats = ["ALL", ...(pinezki().length ? ["PIN"] : []), ...KOLEJ];
   $("#zakladki").innerHTML = kats.filter((k) => k === "ALL" || liczba(k)).map((k) =>
     `<button data-k="${k}" class="${k === zakladka ? "akt" : ""}" style="--kol:${KAT[k].kol}">${KAT[k].n}<span class="n">${liczba(k)}</span></button>`).join("");
+  const akt = $("#zakladki .akt"); if (akt) akt.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 $("#zakladki").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
@@ -247,6 +248,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); krok(1); }
   else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); krok(-1); }
   else if (e.key.toLowerCase() === "n") $("#noc").click();
+  else if (e.key.toLowerCase() === "l") location.hash = location.hash.toUpperCase().startsWith("#LOTY") ? "" : "loty";
   else if (e.key.toLowerCase() === "m") location.hash = location.hash.toUpperCase().startsWith("#MAPA") ? "" : "mapa";
   else if (apt && /^[1-6]$/.test(e.key)) {
     const b = $("#zakladki").children[+e.key - 1]; if (b) b.click();
@@ -274,15 +276,22 @@ function rysujStart() {
 // ---------------- routing
 async function trasa() {
   const [icao, idx] = decodeURIComponent(location.hash.slice(1)).toUpperCase().split("/");
-  if (icao === "MAPA") { if (window.Mapa) window.Mapa.pokaz(idx); return; }
+  if (icao === "MAPA") { if (window.Loty) window.Loty.ukryj(); if (window.Mapa) window.Mapa.pokaz(idx); return; }
   if (window.Mapa) window.Mapa.ukryj();
+  if (icao === "LOTY") { if (window.Loty) window.Loty.pokaz(); return; }
+  if (window.Loty) window.Loty.ukryj();
   if (!icao) {
     apt = null; zamknijPodglad();
     $("#start").hidden = false; $("#lotnisko").hidden = true; document.title = "Charty – darmowe karty lotniskowe";
     rysujStart(); return;
   }
   if (!apt || apt.icao !== icao) aktUrl = null;
-  await otworzLotnisko(icao, idx !== undefined && idx !== "" ? +idx : null);
+  const przypiete = idx === "PIN";
+  await otworzLotnisko(icao, idx !== undefined && idx !== "" && !przypiete ? +idx : null);
+  if (przypiete && pinezki().length) {     // np. #EPWA/PIN – karty przypięte z planu lotu
+    zakladka = "PIN"; pas = null; rysujZakladki(); rysujPasy(); rysujListe();
+    if (widoczne.length) pokazKarte(widoczne[0], false);
+  }
 }
 window.addEventListener("hashchange", trasa);
 
