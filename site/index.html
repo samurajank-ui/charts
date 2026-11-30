@@ -6,6 +6,7 @@
 <title>Charty – darmowe karty lotniskowe</title>
 <meta name="description" content="Darmowe karty SID, STAR, APP i lotniskowe z oficjalnych AIP. Do symulacji lotu.">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -75,7 +76,7 @@
 <section id="mapa-widok" hidden>
   <div class="mapa-pasek">
     <label>Sieć <select id="mapa-siec"><option value="VATSIM">VATSIM</option><option value="IVAO">IVAO</option><option value="BRAK">wyłączona</option></select></label>
-    <label>Podkład <select id="mapa-podklad"><option value="teren">Teren (VFR)</option><option value="osm">Mapa drogowa</option><option value="ciemna">Ciemna</option></select></label>
+    <label>Podkład <select id="mapa-podklad"><option value="icao">ICAO VFR</option><option value="teren">Teren (topograficzna)</option><option value="osm">Mapa drogowa</option><option value="ciemna">Ciemna</option></select></label>
     <span class="mapa-warstwy">VFR:
       <label><input type="checkbox" id="mapa-vfr-a"> przestrzenie</label>
       <label><input type="checkbox" id="mapa-vfr-p"> punkty</label>
@@ -96,6 +97,8 @@
 <script src="tauri.js"></script>
 <script src="app.js"></script>
 <script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/maplibre/maplibre-gl.js"></script>
+<script src="vendor/maplibre/leaflet-maplibre-gl.js"></script>
 <script src="mapa.js"></script>
 </body>
 </html>

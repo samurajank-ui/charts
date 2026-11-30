@@ -13,6 +13,8 @@
   const wApce = !!window.__TAURI__;
 
   const PODKLADY = {
+    icao: { n: "ICAO VFR", gl: "styl-icao.json", o: { maxZoom: 15,
+      attribution: '© <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> dane © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, teren: Mapzen Terrain Tiles' } },
     teren: { n: "Teren (VFR)", u: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", o: { maxZoom: 17, subdomains: "abc",
       attribution: 'Mapa: © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA), dane © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } },
     osm: { n: "Mapa drogowa", u: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", o: { maxZoom: 19,
@@ -38,7 +40,7 @@
   function zbuduj() {
     if (mapa) return false;
     mapa = L.map("mapa", { zoomControl: true, worldCopyJump: true, preferCanvas: true }).setView(LS.get("mapa-widok", [52, 19, 6]).slice(0, 2), LS.get("mapa-widok", [52, 19, 6])[2]);
-    ustawPodklad(LS.get("mapa-podklad", "teren"));
+    ustawPodklad(LS.get("mapa-podklad", "icao"));
     wVfr = L.layerGroup().addTo(mapa);
     wSektory = L.layerGroup().addTo(mapa);
     wLotniska = L.layerGroup().addTo(mapa);
@@ -52,7 +54,7 @@
     json(dane("data/mapa/vfr/indeks.json")).then((d) => { VFR_IDX = new Set(d.kafle); rysujVfr(); })
       .catch(() => { VFR_IDX = new Set(); $("#mapa-vfr-info").textContent = "warstwa VFR jeszcze niedostępna"; });
     $("#mapa-siec").value = siecWybor;
-    $("#mapa-podklad").value = LS.get("mapa-podklad", "teren");
+    $("#mapa-podklad").value = LS.get("mapa-podklad", "icao");
     $("#mapa-siec").onchange = (e) => { siecWybor = e.target.value; LS.set("mapa-siec", siecWybor); odswiezSiec(); };
     $("#mapa-podklad").onchange = (e) => { ustawPodklad(e.target.value); LS.set("mapa-podklad", e.target.value); };
     $("#mapa-zamknij").onclick = () => { $("#mapa-panel").hidden = true; wybrane = null; };
@@ -69,9 +71,11 @@
     ]).catch((e) => status("Nie udało się wczytać danych mapy (" + e.message + ")", true)).finally(() => odswiezSiec());
   }
   function ustawPodklad(k) {
-    const p = PODKLADY[k] || PODKLADY.teren;
+    const p = PODKLADY[k] || PODKLADY.icao;
     if (podklad) mapa.removeLayer(podklad);
-    podklad = L.tileLayer(p.u, p.o).addTo(mapa);
+    if (p.gl && window.maplibregl && L.maplibreGL) {
+      podklad = L.maplibreGL({ style: p.gl, attribution: p.o.attribution, interactive: false }).addTo(mapa);
+    } else podklad = L.tileLayer(p.gl ? PODKLADY.teren.u : p.u, p.gl ? PODKLADY.teren.o : p.o).addTo(mapa);
     document.getElementById("mapa").classList.toggle("ciemna", k === "ciemna");
   }
   function status(t, blad) { const s = $("#mapa-status"); s.textContent = t; s.classList.toggle("zle", !!blad); }
