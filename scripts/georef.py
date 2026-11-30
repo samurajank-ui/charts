@@ -221,7 +221,7 @@ def dopasuj(obs, W, H, s_znane=None):
             bx = max(txs, key=lambda t: sum(1 for u in txs if abs(u - t) < tol))
             by = max(tys, key=lambda t: sum(1 for u in tys if abs(u - t) < tol))
             px = [u for u in txs if abs(u - bx) < tol]; py = [u for u in tys if abs(u - by) < tol]
-            if len(px) >= 2 and len(py) >= 2 or (len(px) >= 1 and len(py) >= 1 and len(X) <= 2):
+            if len(px) >= 2 and len(py) >= 2:
                 return [round(s_znane, 4), round(sum(px) / len(px), 3), round(sum(py) / len(py), 3), round(k, 6)]
     if len(X) < 2 or len(Y) < 2:
         return None
@@ -315,8 +315,9 @@ def georef(dane: bytes, baza=None, stron=4):
         sl, roz = _slowa(pdf, 1)
         if not roz:
             return None
+        sk0 = skala_z_tekstu(" ".join(q[0] for q in sl), None)
         g = dopasuj(obserwacje(sl), *roz)
-        if g:
+        if g and not (sk0 and abs(g[0] / sk0 - 1) > 0.15):
             return g
         # nazwy punktów: tabele z tej i kolejnych stron + baza znanych punktów
         slownik = dict(baza or {})
@@ -328,10 +329,12 @@ def georef(dane: bytes, baza=None, stron=4):
         for st in range(2, min(n, stron) + 1):
             slownik.update(slownik_ze_slow(_slowa(pdf, st)[0]))
         obs = obserwacje(sl, slownik)
+        sk = skala_z_tekstu(" ".join(q[0] for q in sl), None)
         g = dopasuj(obs, *roz)
+        if g and sk and abs(g[0] / sk - 1) > 0.15:
+            g = None          # skala z dopasowania nie zgadza się z napisaną na karcie – dopasowanie błędne
         if g:
             return g
-        sk = skala_z_tekstu(" ".join(q[0] for q in sl), None)
         return dopasuj(obs, *roz, s_znane=sk) if sk else None
 
 

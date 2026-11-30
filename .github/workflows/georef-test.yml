@@ -7,10 +7,17 @@ on:
         description: "Kody ICAO oddzielone spacją"
         required: true
         default: "EPKK EPWA EDDF LOWW LKPR EGLL LFPG LEMD EHAM KJFK"
+      podglad:
+        description: "Zapisz podglądy (ARP na karcie) na gałąź georef-podglad (tak/nie)"
+        required: false
+        default: "nie"
       debug:
         description: "Wypisz teksty z kart bez wyniku (tak/nie)"
         required: false
         default: "nie"
+
+permissions:
+  contents: write
 
 jobs:
   test:
@@ -20,14 +27,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: sudo apt-get install -y -q tesseract-ocr poppler-utils >/dev/null && pip install requests
+      - run: sudo apt-get install -y -q tesseract-ocr poppler-utils >/dev/null && pip install requests pillow
       - run: python scripts/georef_test.py ${{ inputs.lotniska }}
         env:
           DEBUG: ${{ inputs.debug == 'tak' && '1' || '' }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-save pdfjs-dist@3.11.174
-      - run: node scripts/georef_test.cjs ${{ inputs.lotniska }}
-        env:
-          DEBUG: ${{ inputs.debug == 'tak' && '1' || '' }}
+          PODGLAD: ${{ inputs.podglad == 'tak' && '1' || '' }}
+      - name: Podglądy na gałąź
+        if: inputs.podglad == 'tak'
+        run: |
+          [ -d podglad ] || exit 0
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan georef-podglad && git rm -rq --cached . && git add podglad && git commit -qm "podglądy georeferencji" && git push -f origin georef-podglad

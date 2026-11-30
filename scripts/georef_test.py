@@ -11,7 +11,7 @@ import requests
 
 sys.path.insert(0, "scripts")
 from georef import georef, _slowa_ocr, _linie, obserwacje  # noqa: E402
-import os, tempfile  # noqa: E401,E402
+import os, tempfile, subprocess  # noqa: E401,E402
 DEBUG = os.environ.get("DEBUG")
 
 STRONA = "https://samurajank-ui.github.io/charts/"
@@ -37,6 +37,19 @@ for icao in sys.argv[1:]:
             x, y = (s * a[1] * kk + tx, -s * a[0] + ty) if a else (None, None)
             opis = f"OK skala 1:{round(111320 / (s / 72 * 0.0254))} ARP x={x:.0f} y={y:.0f}" if a else "OK"
             suma[k["c"]]["ok"] += 1
+            if os.environ.get("PODGLAD") and a:
+                os.makedirs("podglad", exist_ok=True)
+                with tempfile.TemporaryDirectory() as d:
+                    open(d + "/k.pdf", "wb").write(r.content)
+                    subprocess.run(["pdftoppm", "-r", "50", "-f", "1", "-l", "1", "-png", d + "/k.pdf", d + "/s"], check=False)
+                    png = sorted(f for f in os.listdir(d) if f.endswith(".png"))
+                    if png:
+                        from PIL import Image, ImageDraw
+                        im = Image.open(d + "/" + png[0]).convert("RGB"); dr = ImageDraw.Draw(im); f = 50 / 72
+                        dr.ellipse((x * f - 7, y * f - 7, x * f + 7, y * f + 7), outline=(255, 0, 200), width=3)
+                        dr.line((x * f - 12, y * f, x * f + 12, y * f), fill=(255, 0, 200), width=2)
+                        dr.line((x * f, y * f - 12, x * f, y * f + 12), fill=(255, 0, 200), width=2)
+                        im.save(f"podglad/{icao}_{k['c']}_{len(os.listdir('podglad'))}.png")
         else:
             opis = str(g); suma[k["c"]][opis.split()[0]] += 1
         print(f"{icao:5} {k['c']:5} {k['n'][:40]:40} {opis} ({time.time() - t0:.1f}s)", flush=True)
