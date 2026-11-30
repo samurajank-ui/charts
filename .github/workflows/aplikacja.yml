@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "site/*.js", "site/*.html", "site/*.css", ".github/workflows/aplikacja.yml"]
+    paths: ["app/**", "site/*.js", "site/*.html", "site/*.css", "site/*.json", "site/vendor/**", ".github/workflows/aplikacja.yml"]
 
 permissions:
   contents: write
