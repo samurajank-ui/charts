@@ -437,3 +437,13 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 #sekcja-lot { border-color: rgba(212,17,154,.35); background: linear-gradient(135deg, rgba(212,17,154,.08), var(--panel2)); }
 #sekcja-lot .pl-loty { grid-template-columns: 1fr 1fr; }
 @media (max-width: 900px) { .loty-staty { grid-template-columns: 1fr 1fr; } .loty-kolumny { grid-template-columns: 1fr; } .loty-pobierz { min-width: 0; width: 100%; } .loty-historia { overflow-x: auto; } }
+
+/* tryb ciemny mapy: obrysy państw, lotniska, trasa */
+#mapa.tryb-ciemny { background: #0d141c; }
+#mapa.tryb-ciemny .mapa-etykieta { background: rgba(13,20,28,.9); color: #cfe3f7; border: 1px solid #2b3d52; box-shadow: none; }
+#mapa.tryb-ciemny .plyta-et.st span { background: #121b26; color: #ff8fd8; border-color: #6d2a58; }
+#mapa.tryb-ciemny .pl-pkt span { background: rgba(13,20,28,.9); color: #ffb3e6; }
+#mapa.tryb-ciemny .pl-pkt i { background: #0d141c; }
+.pl-zdejmij { width: 100%; color: #ffb3c7; border-color: rgba(255,107,107,.3); }
+.la-akcje .pl-zdejmij { width: auto; }
+.pl-zdejmij:hover { background: rgba(255,107,107,.1); border-color: rgba(255,107,107,.5); }

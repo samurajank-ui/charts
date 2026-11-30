@@ -19,6 +19,8 @@
       attribution: 'Mapa: © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA), dane © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } },
     osm: { n: "Mapa drogowa", u: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", o: { maxZoom: 19,
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } },
+    noc: { n: "Tryb ciemny", gl: "styl-ciemny.json", o: { maxZoom: 15,
+      attribution: '© <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> dane © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } },
     ciemna: { n: "Ciemna", u: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", o: { maxZoom: 19, subdomains: "abcd",
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>' } },
   };
@@ -26,7 +28,7 @@
   const LITERA = { DEL: "D", GND: "G", TWR: "T", ATIS: "i" };
   const KOLEJ_ST = ["ATIS", "DEL", "GND", "TWR", "APP", "DEP", "CTR", "FSS"];
 
-  let wPlyta = null;
+  let wPlyta = null, trybCiemny = false;
   let mapa = null, podklad = null, wLotniska, wSektory, wStacje, wVfr;
   let VFR_IDX = null; const VFR_KAFLE = new Map();
   const GRUPY_P = { ctr: [4, 36, 13, 14, 23, 24, 20], tma: [7, 26], rpd: [1, 2, 3, 17, 18], tra: [8, 9], tmz: [5, 6] };
@@ -101,6 +103,11 @@
       podklad = L.maplibreGL({ style: p.gl, attribution: p.o.attribution, interactive: false }).addTo(mapa);
     } else podklad = L.tileLayer(p.gl ? PODKLADY.teren.u : p.u, p.gl ? PODKLADY.teren.o : p.o).addTo(mapa);
     document.getElementById("mapa").classList.toggle("ciemna", k === "ciemna");
+    // tryb ciemny: tylko obrysy państw, lotniska i trasa – warstwy VFR chowamy (ustawienia warstw zostają)
+    trybCiemny = k === "noc";
+    document.getElementById("mapa").classList.toggle("tryb-ciemny", trybCiemny);
+    if (wVfr) rysujVfr();
+    window.dispatchEvent(new Event("mapa-podklad"));
   }
   function status(t, blad) { const s = $("#mapa-status"); s.textContent = t; s.classList.toggle("zle", !!blad); }
 
@@ -167,8 +174,8 @@
     if (!mapa || !VFR_IDX) return;
     const nr = ++vfrNr, z = mapa.getZoom(), b = mapa.getBounds();
     const info = $("#mapa-vfr-info");
-    if (z < 6 || !(warstwyVfr.a || warstwyVfr.p || warstwyVfr.n)) {
-      synchronizuj(wVfr, NA_MAPIE_VFR, new Map()); info.textContent = z < 6 && VFR_IDX.size ? "przybliż, by zobaczyć warstwę VFR" : ""; return;
+    if (z < 6 || trybCiemny || !(warstwyVfr.a || warstwyVfr.p || warstwyVfr.n)) {
+      synchronizuj(wVfr, NA_MAPIE_VFR, new Map()); info.textContent = z < 6 && !trybCiemny && VFR_IDX.size ? "przybliż, by zobaczyć warstwę VFR" : ""; return;
     }
     const klucze = [];
     for (let la = Math.floor((b.getSouth() + 90) / 10) * 10 - 90; la <= b.getNorth(); la += 10)

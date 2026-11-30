@@ -132,6 +132,7 @@
         <label><input type="checkbox" id="plan-pokaz" ${pokazTrase ? "checked" : ""}> Trasa na mapie</label>
         <button id="plan-dopasuj" class="btn"><svg class="ik"><use href="#i-mapa"/></svg><span>Cała trasa</span></button>
       </div>
+      <button id="plan-zdejmij" class="btn pl-zdejmij"><svg class="ik"><use href="#i-x"/></svg><span>Usuń lot z mapy (zostaje w historii)</span></button>
       <a class="pl-wiecej" href="#loty">Historia lotów i szczegóły →</a>`;
   }
   function zbudujPanel() {
@@ -161,6 +162,7 @@
       const li = e.target.closest("li[data-id]");
       if (li) { ustawAktywny(li.dataset.id, true); return; }
       if (e.target.closest("#plan-dopasuj")) rysujTrase(true);
+      if (e.target.closest("#plan-zdejmij")) { e.stopPropagation(); zdejmijZMapy(); }
     });
     $("#plan-panel").addEventListener("change", (e) => {
       if (e.target.id === "plan-pokaz") { pokazTrase = e.target.checked; LS.set("plan-pokaz", pokazTrase); rysujTrase(); }
@@ -194,6 +196,7 @@
           <div class="stat"><b>${czas ? Math.round(czas / 3600).toLocaleString("pl-PL") : "–"}</b><span>godzin w powietrzu (plan)</span></div>
           <div class="stat"><b>${topTyp ? esc(topTyp[0]) : "–"}</b><span>najczęstszy samolot</span></div>
         </div>
+        ${!a && plany.length ? '<div class="pusty-blok">Żaden lot nie jest teraz na mapie. Kliknij lot w historii albo ikonę mapy, żeby go pokazać.</div>' : ""}
         ${a ? `
         <section class="loty-akt">
           <div class="la-naglowek"><span class="pill airac">AKTUALNY LOT</span><b>${esc(a.cs)}</b><span class="szary">${esc(a.typ)}${a.rej ? " · " + esc(a.rej) : ""} · ${czasTemu(a.czas)}</span></div>
@@ -203,7 +206,8 @@
             ${a.paliwo ? `<span class="pill">paliwo ${a.paliwo.toLocaleString("pl-PL")} ${esc(a.jedn)}</span>` : ""}<span class="pill">${a.pkt.length} punktów</span>${a.airac ? `<span class="pill airac">AIRAC ${esc(a.airac)}</span>` : ""}</div>
           <pre class="mapa-tekst pl-trasa">${esc(a.trasa)}</pre>
           <div class="la-akcje"><a class="btn btn-glowny" href="#mapa" data-mapa="${esc(a.id)}"><svg class="ik"><use href="#i-mapa"/></svg><span>Pokaż trasę na mapie</span></a>
-            <button class="btn" data-przypnij="${esc(a.id)}"><svg class="ik"><use href="#i-gwiazda"/></svg><span>Przypnij karty ponownie</span></button></div>
+            <button class="btn" data-przypnij="${esc(a.id)}"><svg class="ik"><use href="#i-gwiazda"/></svg><span>Przypnij karty ponownie</span></button>
+            <button class="btn pl-zdejmij" data-zdejmij="1"><svg class="ik"><use href="#i-x"/></svg><span>Usuń z mapy (zostaje w historii)</span></button></div>
         </section>` : ""}
         <div class="loty-kolumny">
           <section class="loty-historia">
@@ -236,8 +240,9 @@
     const w = $("#loty-widok"); if (!w || w.dataset.gotowe) return;
     w.dataset.gotowe = "1";
     w.addEventListener("click", async (e) => {
-      const b = e.target.closest("[data-usun],[data-mapa],[data-przypnij],#loty-pobierz,tr[data-id]");
+      const b = e.target.closest("[data-usun],[data-mapa],[data-przypnij],[data-zdejmij],#loty-pobierz,tr[data-id]");
       if (!b) return;
+      if (b.dataset.zdejmij) { zdejmijZMapy(); return; }
       if (b.id === "loty-pobierz") { b.disabled = true; await pobierz($("#loty-user").value, $("#loty-info")); b.disabled = false; return; }
       if (b.dataset.usun) {
         e.stopPropagation();
@@ -275,7 +280,8 @@
     const pts = [[a.z.lat, a.z.lon], ...a.pkt.map((f) => [f[1], f[2]]), [a.cel.lat, a.cel.lon]];
     const ciag = [pts[0]];
     for (let i = 1; i < pts.length; i++) { let [la, lo] = pts[i]; const p = ciag[ciag.length - 1][1]; while (lo - p > 180) lo -= 360; while (lo - p < -180) lo += 360; ciag.push([la, lo]); }
-    L.polyline(ciag, { color: "#ffffff", weight: 7, opacity: 0.9, interactive: false }).addTo(warstwa);
+    const ciemno = mapa.getContainer().classList.contains("tryb-ciemny");
+    L.polyline(ciag, { color: ciemno ? "#05080c" : "#ffffff", weight: 7, opacity: 0.9, interactive: false }).addTo(warstwa);
     L.polyline(ciag, { color: "#d4119a", weight: 3.5, opacity: 1, interactive: false }).addTo(warstwa);
     a.pkt.forEach((f, i) => {
       const [id, , , alt, typ, via, sidstar, nazwa, czest] = f;
@@ -294,6 +300,10 @@
 
   function ustawAktywny(id, dopasuj) { aktywny = id; zapisz(); odswiezWszystko(dopasuj); }
   function odswiezWszystko(dopasuj) { rysujPanel(); rysujStartLot(); if (!$("#loty-widok").hidden) rysujLoty(); rysujTrase(dopasuj); }
+
+  // zdjęcie trasy z mapy – lot zostaje w historii (można go przywrócić z „Lotów”)
+  function zdejmijZMapy() { aktywny = null; zapisz(); odswiezWszystko(); }
+  window.addEventListener("mapa-podklad", () => { const m = window.__mapaLeaflet; if (m && m.getPane("etykiety")) rysujTrase(); });
 
   window.Loty = {
     pokaz() {

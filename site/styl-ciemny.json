@@ -1,0 +1,19 @@
+{
+ "version": 8,
+ "name": "Charty – tryb ciemny (trasa)",
+ "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+ "sources": { "omt": { "type": "vector", "url": "https://tiles.openfreemap.org/planet" } },
+ "layers": [
+  { "id": "tlo", "type": "background", "paint": { "background-color": "#0d141c" } },
+  { "id": "woda", "type": "fill", "source": "omt", "source-layer": "water", "paint": { "fill-color": "#070b10" } },
+  { "id": "wybrzeze", "type": "line", "source": "omt", "source-layer": "water", "filter": ["!=", ["get", "class"], "river"],
+    "paint": { "line-color": "#2b3d52", "line-width": 0.8 } },
+  { "id": "granice", "type": "line", "source": "omt", "source-layer": "boundary",
+    "filter": ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]],
+    "paint": { "line-color": "#5d7690", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.8, 8, 1.6], "line-opacity": 0.9 } },
+  { "id": "kraje", "type": "symbol", "source": "omt", "source-layer": "place", "maxzoom": 7, "filter": ["==", ["get", "class"], "country"],
+    "layout": { "text-field": ["upcase", ["coalesce", ["get", "name:pl"], ["get", "name:latin"], ["get", "name"]]], "text-font": ["Noto Sans Bold"],
+      "text-size": 11, "text-letter-spacing": 0.2 },
+    "paint": { "text-color": "#3f5368", "text-halo-color": "#0d141c", "text-halo-width": 1 } }
+ ]
+}
