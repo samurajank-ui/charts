@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test georeferencji (z OCR) na prawdziwych kartach: python scripts/georef_test.py EPKK EPWA ..."""
 import json
+import re
 import math
 import sys
 import time
@@ -9,7 +10,9 @@ from collections import Counter, defaultdict
 import requests
 
 sys.path.insert(0, "scripts")
-from georef import georef  # noqa: E402
+from georef import georef, _slowa_ocr, _linie, obserwacje  # noqa: E402
+import os, tempfile  # noqa: E401,E402
+DEBUG = os.environ.get("DEBUG")
 
 STRONA = "https://samurajank-ui.github.io/charts/"
 S = requests.Session()
@@ -37,4 +40,11 @@ for icao in sys.argv[1:]:
         else:
             opis = str(g); suma[k["c"]][opis.split()[0]] += 1
         print(f"{icao:5} {k['c']:5} {k['n'][:40]:40} {opis} ({time.time() - t0:.1f}s)", flush=True)
+        if DEBUG and not isinstance(g, list) and r.content[:4] == b"%PDF":
+            with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+                f.write(r.content); f.flush()
+                sl, roz = _slowa_ocr(f.name)
+            L = [t for t, _ in _linie(sl)]
+            print("   OCR linie z cyframi:", [t for t in L if re.search(r"\d{2}.*[NSEW]|[NSEW].*\d{2}", t)][:30])
+            print("   obserwacje:", obserwacje(sl)[:10])
 print("PODSUMOWANIE", json.dumps(suma))
