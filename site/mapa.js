@@ -234,8 +234,11 @@
     if (!LOT) return;
     // lotniska w widoku (najbliższe środkowi, najwyżej 3)
     const c = mapa.getCenter();
-    const wid = LOT.filter((a) => a[3] <= 2 && b.pad(0.2).contains([a[1], a[2]]))
-      .sort((x, y) => ((x[1] - c.lat) ** 2 + (x[2] - c.lng) ** 2) - ((y[1] - c.lat) ** 2 + (y[2] - c.lng) ** 2)).slice(0, 3);
+    // lotniska w promieniu ~6 km od środka widoku albo w widoku (przy dużym przybliżeniu ARP bywa poza ekranem)
+    const kos = Math.cos(c.lat * Math.PI / 180);
+    const odl = (a) => ((a[1] - c.lat) * 111) ** 2 + ((a[2] - c.lng) * 111 * kos) ** 2;
+    const wid = LOT.filter((a) => a[3] <= 2 && (odl(a) < 36 || b.contains([a[1], a[2]])))
+      .sort((x, y) => odl(x) - odl(y)).slice(0, 3);
     if (!wid.length) { wPlyta.clearLayers(); return; }
     const info = $("#mapa-vfr-info");
     const brakuje = wid.filter((a) => !PLYTY.has(a[0]));
@@ -249,7 +252,9 @@
     const linia = (e) => (e.geometry || []).map((p) => [p.lat, p.lon]);
     const kolejnosc = { apron: 0, terminal: 1, runway: 2, taxiway: 3, taxilane: 3, parking_position: 4, stand: 4, holding_position: 5, gate: 6 };
     el.sort((a, c) => (kolejnosc[a.tags.aeroway] ?? 9) - (kolejnosc[c.tags.aeroway] ?? 9));
-    const etykiety = [];
+    const etykiety = [], stanowiska = new Map(), bramki = [], terminale = [];
+    // punkty osi dróg kołowania (do ustalenia, który koniec linii stanowiska to miejsce postoju)
+    const tw = el.filter((e) => e.type === "way" && /^(taxiway|taxilane)$/.test((e.tags || {}).aeroway)).flatMap((e) => (e.geometry || []).map((q) => [q.lat, q.lon]));
     const icao = (LS.get("mapa-podklad", "icao") || "icao") === "icao";   // podkład ICAO ma już pasy, drogi kołowania i płyty
     for (const e of el) {
       const t = e.tags || {}, a = t.aeroway, ref = t.ref || t.name || "";
@@ -257,7 +262,7 @@
         const g = linia(e); if (g.length < 2) continue;
         const zamk = g.length > 3 && g[0][0] === g[g.length - 1][0] && g[0][1] === g[g.length - 1][1];
         if (a === "apron" && zamk) { if (!icao) L.polygon(g, { color: "#9a9a9a", weight: 1, fillColor: "#d4d4d4", fillOpacity: 0.85, interactive: false }).addTo(wPlyta); }
-        else if (a === "terminal" && zamk) L.polygon(g, { color: "#8a6f60", weight: 1, fillColor: "#c9b3a6", fillOpacity: 0.9, interactive: false }).addTo(wPlyta);
+        else if (a === "terminal" && zamk) (terminale.push(...g.filter((_, i) => i % 3 === 0)), L.polygon(g, { color: "#8a6f60", weight: 1, fillColor: "#c9b3a6", fillOpacity: 0.9, interactive: false }).addTo(wPlyta));
         else if (a === "runway") {
           if (!icao) {
             L.polyline(g, { color: "#3b3b3b", weight: z >= 16 ? 28 : z >= 15 ? 14 : 8, opacity: 0.95, interactive: false }).addTo(wPlyta);
@@ -272,8 +277,12 @@
           }
           L.polyline(g, { color: "#f2c200", weight: 1.4, interactive: false }).addTo(wPlyta);
         } else if (a === "parking_position" || a === "stand") {
-          L.polyline(g, { color: "#d0109a", weight: 1.4, interactive: false }).addTo(wPlyta);
-          if (ref && z >= 16) etykiety.push(etyk(g[g.length - 1], ref, "st"));
+          L.polyline(g, { color: "#d0109a", weight: z >= 17 ? 1.8 : 1.2, opacity: 0.9, interactive: false }).addTo(wPlyta);
+          if (ref) {
+            const st = stanowiska.get(ref) || stanowiska.set(ref, { konce: [], srodki: [] }).get(ref);
+            if (zamk) st.srodki.push([g.reduce((x, q) => x + q[0], 0) / g.length, g.reduce((x, q) => x + q[1], 0) / g.length]);
+            else st.konce.push(g[0], g[g.length - 1]);
+          }
         } else if (a === "holding_position") {
           L.polyline(g, { color: "#e02020", weight: 3, interactive: false }).addTo(wPlyta);
           if (ref && z >= 16) etykiety.push(etyk(g[0], ref, "hp"));
@@ -281,14 +290,24 @@
       } else if (e.type === "node" && bp.contains([e.lat, e.lon])) {
         if (a === "parking_position" || a === "stand") {
           L.circleMarker([e.lat, e.lon], { radius: 3, color: "#d0109a", weight: 1.5, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(wPlyta);
-          if (ref && z >= 16) etykiety.push(etyk([e.lat, e.lon], ref, "st"));
+          if (ref) (stanowiska.get(ref) || stanowiska.set(ref, { konce: [], srodki: [] }).get(ref)).wezel = [e.lat, e.lon];
         } else if (a === "holding_position") {
           L.circleMarker([e.lat, e.lon], { radius: 3, color: "#e02020", weight: 2, fillOpacity: 1, interactive: false }).addTo(wPlyta);
           if (ref && z >= 16) etykiety.push(etyk([e.lat, e.lon], ref, "hp"));
-        } else if (a === "gate" && ref && z >= 16) etykiety.push(etyk([e.lat, e.lon], ref, "gt"));
+        } else if (a === "gate" && ref && z >= 18) etykiety.push(etyk([e.lat, e.lon], ref, "gt"));
+        if (a === "gate") bramki.push([e.lat, e.lon]);
       }
     }
-    for (const m of etykiety.slice(0, 600)) m.addTo(wPlyta);
+    // jeden numer na stanowisko, w miejscu postoju: punkt stanowiska z OSM, środek obrysu albo koniec linii dojazdu dalej od drogi kołowania
+    if (z >= 17) {
+      const odlTw = (q) => tw.length ? Math.min(...tw.map((c) => (c[0] - q[0]) ** 2 + ((c[1] - q[1]) * 0.64) ** 2)) : 0;
+      for (const [ref, st] of stanowiska) {
+        let cel = st.wezel || st.srodki[0];
+        if (!cel && st.konce.length) cel = st.konce.reduce((best, q) => (odlTw(q) > odlTw(best) ? q : best), st.konce[0]);
+        if (cel) etykiety.push(etyk(cel, ref, "st"));
+      }
+    }
+    for (const m of etykiety.slice(0, 800)) m.addTo(wPlyta);
   }
 
   // ------------------------------------------------------------ sieci VATSIM / IVAO
