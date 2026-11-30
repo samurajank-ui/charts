@@ -43,7 +43,9 @@
   // ------------------------------------------------------------ budowa widoku
   function zbuduj() {
     if (mapa) return false;
-    mapa = L.map("mapa", { zoomControl: true, worldCopyJump: true, preferCanvas: true }).setView(LS.get("mapa-widok", [52, 19, 6]).slice(0, 2), LS.get("mapa-widok", [52, 19, 6])[2]);
+    // bez animacji zoomu: animacja skaluje obraz mapy (z napisami) i przy szybkim kręceniu kółkiem napisy zostawały pomniejszone/powiększone
+    mapa = L.map("mapa", { zoomControl: true, worldCopyJump: true, preferCanvas: true, zoomAnimation: false, markerZoomAnimation: false, fadeAnimation: false,
+      wheelPxPerZoomLevel: 90 }).setView(LS.get("mapa-widok", [52, 19, 6]).slice(0, 2), LS.get("mapa-widok", [52, 19, 6])[2]);
     window.__mapaLeaflet = mapa;
     ustawPodklad(LS.get("mapa-podklad", "icao"));
     wPlyta = L.layerGroup().addTo(mapa);
