@@ -35,7 +35,7 @@ logging.getLogger("pypdf").setLevel(logging.ERROR)   # ostrzeżenia o czcionkach
 
 sys.path.insert(0, os.path.dirname(__file__))
 from procedury import z_nazwy_faa, z_tekstu  # noqa: E402
-from tytuly import _ocr, analiza, tekst_pdf  # noqa: E402
+from tytuly import _ocr, analiza, ocr_obrazu, tekst_pdf  # noqa: E402
 from kategorie import FAA, KOLEJNOSC, kategoria, ladna_nazwa, pasy, z_kodu, z_nazwy_pliku  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1173,7 +1173,9 @@ def zrodlo_ec(cfg, limit=None):
                 if kat == "REF" and re.search(wz, opis, re.I):
                     kat, n = k_, n_
                     break
-            k = {"n": n, "o": t, "c": kat, "r": pasy(opis), "k": kod, "u": ku, "html": 1}
+            k = {"n": n, "o": t, "c": kat, "r": pasy(opis), "k": kod, "u": ku}
+            if "/download/" not in ku:
+                k["html"] = 1                      # strona z podglądem (drzewo spisu), nie plik
             if kat in ("SID", "STAR"):
                 p = z_tekstu(opis.replace(",", " ")) or [re.sub(r"\s+", "", x) for x in re.findall(r"\b([A-Z]{3,5}\s?\d[A-Z]?)\b", opis)]
                 p = [x for x in p if not re.match(r"^(SID|STAR|RNAV|RWY)\d", x)]
@@ -1232,7 +1234,7 @@ MAKS_MINUT_RAZEM = 95   # limit zadania w GitHub Actions to 120 min – zostaw z
 KONIEC_PDF = time.time() + MINUT_PDF * 60
 
 
-WERSJA_ANALIZY = 12   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
+WERSJA_ANALIZY = 13   # zwiększ po zmianie reguł w tytuly.py/procedury.py – karty zostaną przeczytane ponownie
 ZAPASOWE = {"GND": "Aerodrome Chart", "APP": "Instrument Approach Chart", "SID": "SID", "STAR": "STAR", "REF": "Reference Chart"}
 
 
@@ -1263,7 +1265,7 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
         if w.get("v") == WERSJA_ANALIZY:
             return True
         # starsze wersje (bez fontTools / dekodowania '/MT'): zostaw udane odczyty, ponów te bez wyniku
-        return w.get("v") in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
+        return w.get("v") in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) and bool(w.get("p") if kat_url[u] in ("SID", "STAR") else w.get("t"))
     # kolejność: SID/STAR najpierw, potem nigdy nieczytane, potem odświeżanie; kraje wymieszane losowo
     import random
     los = random.Random(time.time())
@@ -1280,6 +1282,14 @@ def dodaj_procedury(lotniska, cache, tylko_procedury=False):
             return u, None          # zabrakło czasu – dokończy następny przebieg
         try:
             r = get(u, timeout=90)
+            if r.ok and r.content[:3] in (b"\xff\xd8\xff", b"\x89PN"):
+                # karta jako obraz (Ekwador: JPG) – OCR i analiza
+                tekst = ocr_obrazu(r.content)
+                w = analiza(tekst, kat_url[u])
+                w["v"] = WERSJA_ANALIZY
+                if ((w["c"] or kat_url[u]) in ("SID", "STAR") and not w["p"]) or not w["t"]:
+                    w["x"] = re.sub(r"\s+", " ", tekst)[:400]
+                return u, w
             if not r.ok or not r.content.startswith(b"%PDF"):
                 bledy.append(f"{r.status_code} {r.headers.get('content-type')} {u}")
                 return u, None

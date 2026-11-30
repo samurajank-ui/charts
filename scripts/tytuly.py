@@ -29,6 +29,9 @@ _GND = [
     (r"DE-?ICING", "De-icing Chart"),
     (r"TAXI\s*(?:ROUTES?|ING)\s+CHART|STANDARD\s+TAXI", "Taxi Routes Chart"),
     (r"AERODROME\s+CHART|AIRPORT\s+CHART", "Aerodrome Chart"),
+    (r"\bAERODROME\b(?:(?!OBSTACLE|AREA|APPROACH|DEPARTURE|ARRIVAL|MINIMUM|TERRAIN|VISUAL|PARKING|MOVEMENT|NOISE|HELI)[\s\S]){0,90}?CHART\s*[-–]\s*ICAO", "Aerodrome Chart"),
+    (r"\bPARKING\b(?:(?!OBSTACLE|AREA|APPROACH|DEPARTURE|ARRIVAL|MINIMUM|TERRAIN|VISUAL)[\s\S]){0,90}?CHART\s*[-–]\s*ICAO", "Parking/Docking Chart"),
+    (r"GROUND\s+MOVEMENT[\s\S]{0,90}?CHART", "Ground Movement Chart"),
 ]
 _ID = r"(?:[A-Z]?\d{1,3}[A-Z]?|[A-Z])"
 _REF = [
@@ -41,7 +44,7 @@ _REF = [
     (r"FAS\s+DATA\s+BLOCK|SBAS\s+PROVIDER|REFERENCE\s+PATH\s+(DATA\s+SELECTOR|IDENTIFIER)", "FAS Data Block"),
     (r"PRECISION\s+APPROACH\s+TERRAIN\s+CHART", "Precision Approach Terrain Chart"),
     (r"VISUAL\s+APPROACH\s+CHART|CARTE\s+D.APPROCHE\s+(ET\s+D.ATTERRISSAGE\s+)?A\s+VUE|\bVAC\b", "Visual Approach Chart"),
-    (r"VISUAL\s+OPERATION\s+CHART|VFR\s+(ROUTES?|CHART|ARRIVAL|DEPARTURE)|ENTRY\s*/\s*EXIT\s+LANES|LANES\s+AND\s+VRPS", "VFR Chart"),
+    (r"VISUAL\s+OPERATION\s+CHART|VFR\s+(ROUTES?|CHART|ARRIVAL|DEPARTURE)|ENTRY\s*/\s*EXIT\b|\bAND\s+VRPS?\b|VISUAL\s+REFERENCE\s+POINTS", "VFR Chart"),
     (r"ARRIVAL\s+AND\s+DEPARTURE\s+ROUTE\s+CHART", "Arrival and Departure Route Chart"),
     (r"NOISE\s+ABATEMENT|NOISE\s+(PREFERENTIAL|SENSITIVE)", "Noise Abatement Chart"),
     (r"BIRD\s+(CONCENTRATION|STRIKE|HAZARD)", "Bird Concentration Chart"),
@@ -87,6 +90,25 @@ def tekst_pdf(dane: bytes, stron=2, ocr=False) -> str:
 
 STAT = {"ocr": 0}
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")   # wiele tesseractów równolegle – bez tego walczą o rdzenie
+
+
+def ocr_obrazu(dane: bytes) -> str:
+    """OCR karty zapisanej jako obraz (JPG/PNG) – Ekwador."""
+    import shutil
+    import subprocess
+    import tempfile
+    if not shutil.which("tesseract"):
+        return ""
+    with tempfile.TemporaryDirectory() as d:
+        plik = os.path.join(d, "k.img")
+        with open(plik, "wb") as f:
+            f.write(dane)
+        try:
+            STAT["ocr"] += 1
+            return subprocess.run(["tesseract", plik, "-", "--psm", "11", "-l", "eng"],
+                                  timeout=180, capture_output=True, text=True).stdout
+        except Exception:  # noqa: BLE001
+            return ""
 
 
 def _ocr(dane: bytes, strona: int = 1) -> str:
