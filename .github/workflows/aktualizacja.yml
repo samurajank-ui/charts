@@ -53,6 +53,11 @@ jobs:
           [ "${{ inputs.odswiez }}" = "tak" ] && ARGS="$ARGS --odswiez-pdf"
           set -o pipefail
           python scripts/build.py $ARGS 2>&1 | tee build.log
+      - name: Dane mapy (lotniska, sektory VATSIM/IVAO, warstwa VFR z OpenAIP)
+        if: always()
+        env:
+          OPENAIP_API_KEY: ${{ secrets.OPENAIP_API_KEY }}
+        run: python scripts/mapa.py || echo "::warning::mapa.py – błąd, mapa bez części danych"
       - name: Pamięć podręczna nazw procedur (zapis – także po błędzie)
         if: always()
         uses: actions/cache/save@v4
@@ -64,8 +69,6 @@ jobs:
         run: |
           echo '### Stan źródeł' >> $GITHUB_STEP_SUMMARY
           python -c "import json;s=json.load(open('site/data/status.json'));[print(f\"- {'✅' if z['ok'] else '❌'} **{z['nazwa']}** – \" + (f\"{z['lotnisk']} lotnisk, {z['kart']} kart, AIRAC {z['cykl']}\" if z['ok'] else z['blad'])) for z in s['zrodla']]" >> $GITHUB_STEP_SUMMARY || true
-      - name: Dane mapy (lotniska, sektory VATSIM/IVAO)
-        run: python scripts/mapa.py || echo "::warning::mapa.py – błąd, mapa bez części danych"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

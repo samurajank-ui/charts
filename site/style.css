@@ -141,3 +141,12 @@ body.widok-mapy #app { visibility: hidden; }
 .mapa-atc b { margin-right: 3px; }
 .mapa-atc i { font-style: normal; color: #0f1419; border-radius: 3px; padding: 0 4px; font-weight: 800; }
 @media (max-width: 800px) { #mapa-panel { position: absolute; right: 0; top: 0; bottom: 0; width: 100%; max-width: none; z-index: 1000; } .mapa-cialo { position: relative; } }
+.mapa-warstwy { display: inline-flex; gap: 8px; align-items: center; }
+.mapa-warstwy label { display: inline-flex; gap: 3px; align-items: center; cursor: pointer; }
+.mapa-vrp { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.mapa-vrp span { font: 600 10.5px system-ui, sans-serif; color: #12366b; background: rgba(255,255,255,.8); padding: 0 2px; border-radius: 2px; }
+.mapa-navaid { display: inline-block; white-space: nowrap; padding: 0 4px; border: 1.5px solid #1c5fb8; border-radius: 4px; background: rgba(255,255,255,.9); color: #12366b; font: 700 10.5px system-ui, sans-serif; }
+.mapa-navaid.ndb { border-color: #8a4b9e; color: #5a2a6a; }
+.mapa-navaid small { font-weight: 500; }
+.mapa-karta { display: block; padding: 5px 8px; margin: 3px 0; border: 1px solid var(--linia); border-radius: 6px; color: var(--tekst); text-decoration: none; font-size: 13px; }
+.mapa-karta:hover { border-color: var(--akcent); }

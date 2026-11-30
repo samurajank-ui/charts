@@ -21,10 +21,12 @@
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>' } },
   };
   const KOLOR = { CTR: "#3d9bff", FSS: "#7c6cff", APP: "#ff9f43", DEP: "#ff9f43", TWR: "#ff5c5c", GND: "#8fd16a", DEL: "#3dd6d0", ATIS: "#ffd166" };
-  const LITERA = { DEL: "D", GND: "G", TWR: "T", ATIS: "A" };
+  const LITERA = { DEL: "D", GND: "G", TWR: "T", ATIS: "i" };
   const KOLEJ_ST = ["ATIS", "DEL", "GND", "TWR", "APP", "DEP", "CTR", "FSS"];
 
-  let mapa = null, podklad = null, wLotniska, wSektory, wStacje;
+  let mapa = null, podklad = null, wLotniska, wSektory, wStacje, wVfr;
+  let VFR_IDX = null; const VFR_KAFLE = new Map();
+  const warstwyVfr = LS.get("mapa-vfr", { a: true, p: true, n: true });
   let LOT = null, IDX = null, SEK = null;
   let widoczna = false;
   let stacje = [], siecWybor = LS.get("mapa-siec", "VATSIM"), czas = null, licznik = null, wybrane = null;
@@ -37,11 +39,18 @@
     if (mapa) return false;
     mapa = L.map("mapa", { zoomControl: true, worldCopyJump: true, preferCanvas: true }).setView(LS.get("mapa-widok", [52, 19, 6]).slice(0, 2), LS.get("mapa-widok", [52, 19, 6])[2]);
     ustawPodklad(LS.get("mapa-podklad", "teren"));
+    wVfr = L.layerGroup().addTo(mapa);
     wSektory = L.layerGroup().addTo(mapa);
     wLotniska = L.layerGroup().addTo(mapa);
     wStacje = L.layerGroup().addTo(mapa);
     mapa.createPane("etykiety").style.zIndex = 660;
-    mapa.on("moveend", () => { const c = mapa.getCenter(); LS.set("mapa-widok", [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()]); rysujLotniska(); });
+    mapa.on("moveend", () => { const c = mapa.getCenter(); LS.set("mapa-widok", [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()]); rysujLotniska(); rysujVfr(); });
+    for (const k of ["a", "p", "n"]) {
+      const el = document.getElementById("mapa-vfr-" + k); el.checked = warstwyVfr[k];
+      el.onchange = () => { warstwyVfr[k] = el.checked; LS.set("mapa-vfr", warstwyVfr); rysujVfr(); };
+    }
+    json(dane("data/mapa/vfr/indeks.json")).then((d) => { VFR_IDX = new Set(d.kafle); rysujVfr(); })
+      .catch(() => { VFR_IDX = new Set(); $("#mapa-vfr-info").textContent = "warstwa VFR jeszcze niedostępna"; });
     $("#mapa-siec").value = siecWybor;
     $("#mapa-podklad").value = LS.get("mapa-podklad", "teren");
     $("#mapa-siec").onchange = (e) => { siecWybor = e.target.value; LS.set("mapa-siec", siecWybor); odswiezSiec(); };
@@ -89,6 +98,70 @@
       m.on("click", () => pokazLotnisko(a[0]));
       m.bindTooltip(`<b>${esc(a[0])}</b> ${esc(a[5])}${a[4] ? ` · ${a[4]} kart` : ""}`,
         etykiety ? { permanent: true, direction: "right", className: "mapa-etykieta", offset: [6, 0] } : { direction: "top" });
+    }
+  }
+
+
+  // ------------------------------------------------------------ warstwa VFR (OpenAIP): przestrzenie, punkty VFR, pomoce
+  const TYP_P = { 1: "R", 2: "D", 3: "P", 4: "CTR", 5: "TMZ", 6: "RMZ", 7: "TMA", 8: "TRA", 9: "TSA", 13: "ATZ", 14: "MATZ", 17: "Alert", 18: "Warning",
+    20: "HTZ", 21: "Szybowce", 23: "TIZ", 24: "TIA", 26: "CTA", 28: "Sport/rekreacja", 29: "Ograniczenie niskich lotów", 31: "TFR", 33: "FIS", 36: "MCTR" };
+  const KLASA = { 0: "A", 1: "B", 2: "C", 3: "D", 4: "E", 5: "F", 6: "G" };
+  const POMOC = { 0: "DME", 1: "TACAN", 2: "NDB", 3: "VOR", 4: "VOR-DME", 5: "VORTAC", 6: "DVOR", 7: "DVOR-DME", 8: "DVORTAC" };
+  function stylP(t) {
+    if (t === 4 || t === 36) return { color: "#d9363e", weight: 2, dashArray: "8 5", fillOpacity: 0.07 };
+    if (t === 7 || t === 26) return { color: "#2a6fd6", weight: 1.6, fillOpacity: 0.025 };
+    if ([13, 14, 23, 24, 20].includes(t)) return { color: "#b03ab0", weight: 1.6, dashArray: "5 4", fillOpacity: 0.05 };
+    if (t === 3) return { color: "#c00000", weight: 2.4, fillOpacity: 0.14 };
+    if (t === 1) return { color: "#e03030", weight: 1.8, fillOpacity: 0.1 };
+    if (t === 2 || t === 17 || t === 18) return { color: "#e07b00", weight: 1.6, fillOpacity: 0.08 };
+    if (t === 8 || t === 9) return { color: "#7a4bd1", weight: 1.6, dashArray: "6 4", fillOpacity: 0.06 };
+    if (t === 5 || t === 6) return { color: "#555", weight: 1.4, dashArray: "3 4", fillOpacity: 0.03 };
+    if (t === 21 || t === 28) return { color: "#2e9e4f", weight: 1.2, dashArray: "4 4", fillOpacity: 0.04 };
+    return { color: "#888", weight: 1, fillOpacity: 0.02 };
+  }
+  const POMIN_P = new Set([0, 10, 11, 12, 15, 16, 22, 25, 27, 30, 32, 34, 35]);
+  async function kafel(k) {
+    if (!VFR_KAFLE.has(k)) VFR_KAFLE.set(k, json(dane(`data/mapa/vfr/${k}.json`)).catch(() => ({ a: [], p: [], n: [] })));
+    return VFR_KAFLE.get(k);
+  }
+  let vfrNr = 0;
+  async function rysujVfr() {
+    if (!mapa || !VFR_IDX) return;
+    const nr = ++vfrNr, z = mapa.getZoom(), b = mapa.getBounds();
+    const info = $("#mapa-vfr-info");
+    if (z < 6 || !(warstwyVfr.a || warstwyVfr.p || warstwyVfr.n)) {
+      wVfr.clearLayers(); info.textContent = z < 6 && VFR_IDX.size ? "przybliż, by zobaczyć warstwę VFR" : ""; return;
+    }
+    const klucze = [];
+    for (let la = Math.floor((b.getSouth() + 90) / 10) * 10 - 90; la <= b.getNorth(); la += 10)
+      for (let lo = Math.floor((b.getWest() + 180) / 10) * 10 - 180; lo <= b.getEast(); lo += 10)
+        if (VFR_IDX.has(`${la}_${lo}`)) klucze.push(`${la}_${lo}`);
+    const dane_ = await Promise.all(klucze.map(kafel));
+    if (nr !== vfrNr) return;
+    wVfr.clearLayers(); info.textContent = "";
+    const bp = b.pad(0.2), byly = new Set();
+    const etykiety = z >= 9;
+    for (const d of dane_) {
+      if (warstwyVfr.a) for (const a of d.a) {
+        if (byly.has(a.i) || POMIN_P.has(a.t)) continue;
+        byly.add(a.i);
+        const pol = L.polygon(a.x, { ...stylP(a.t), interactive: true });
+        if (!bp.intersects(pol.getBounds())) continue;
+        pol.bindPopup(`<b>${esc(a.n)}</b><br>${esc(TYP_P[a.t] || "")}${KLASA[a.k] ? " · klasa " + KLASA[a.k] : ""}<br>${esc(a.d || "?")} – ${esc(a.g || "?")}`);
+        pol.addTo(wVfr);
+      }
+      if (warstwyVfr.p && z >= 8) for (const p of d.p) {
+        if (!bp.contains([p[1], p[2]])) continue;
+        const ik = `<svg width="14" height="12" viewBox="0 0 14 12"><polygon points="7,1 13,11 1,11" fill="${p[3] ? "#1c5fb8" : "#fff"}" stroke="#1c5fb8" stroke-width="1.8"/></svg>`;
+        const m = L.marker([p[1], p[2]], { icon: L.divIcon({ className: "mapa-vrp", html: ik + (etykiety ? `<span>${esc(p[0])}</span>` : ""), iconSize: null, iconAnchor: [7, 6] }) });
+        m.bindPopup(`<b>${esc(p[0])}</b><br>Punkt VFR ${p[3] ? "obowiązkowy" : "na żądanie"}`).addTo(wVfr);
+      }
+      if (warstwyVfr.n && z >= 7) for (const n of d.n) {
+        if (!bp.contains([n[4], n[5]])) continue;
+        const html = `<span class="mapa-navaid ${n[2] === 2 ? "ndb" : ""}">${esc(n[0])}${etykiety && n[3] ? ` <small>${esc(n[3])}</small>` : ""}</span>`;
+        L.marker([n[4], n[5]], { icon: L.divIcon({ className: "", html, iconSize: null, iconAnchor: [12, 8] }) })
+          .bindPopup(`<b>${esc(n[0])}</b> ${esc(n[1])}<br>${esc(POMOC[n[2]] || "")} ${esc(n[3])}`).addTo(wVfr);
+      }
     }
   }
 
@@ -240,11 +313,18 @@
     $("#mapa-tresc").innerHTML = `
       <div class="apt-kod">${esc(icao)}</div><div class="apt-nazwa">${esc(a ? a[5] : "")}</div>
       <div class="mapa-akcje">${a && a[4] ? `<a class="przycisk" href="#${esc(icao)}">Karty (${a[4]})</a>` : '<span class="szary maly">Brak kart w bazie</span>'}</div>
+      <div id="mapa-karty-vfr"></div>
       <h3>METAR <span id="mapa-metar-zr" class="szary maly"></span></h3><pre id="mapa-metar" class="mapa-tekst">…</pre>
       <h3>${siecWybor === "BRAK" ? "Sieć wyłączona" : `ATC ${esc(siecWybor)}`}</h3>
       ${siecWybor === "BRAK" ? "" : tu.length ? tu.map((s) => `<div class="mapa-blok">${opisStacji([s])}${tekstStacji(s)}</div>`).join("")
         : '<div class="szary maly">Brak aktywnych stanowisk na tym lotnisku.</div>'}
       ${nad.length ? `<h3>Nad lotniskiem</h3>${nad.map((s) => `<div class="mapa-blok">${opisStacji([s])}${tekstStacji(s)}</div>`).join("")}` : ""}`;
+    if (a && a[4]) json(dane(`data/apt/${encodeURIComponent(icao)}.json`)).then((apt) => {
+      if (wybrane !== icao) return;
+      const v = apt.karty.map((k, i) => [k, i]).filter(([k]) => /visual|vfr|\bvac\b|circuit|kr[ąa]g|pattern|vrp|reporting/i.test(k.n + " " + (k.o || "")));
+      $("#mapa-karty-vfr").innerHTML = v.length ? `<h3>Karty VFR (kręgi, punkty)</h3>` +
+        v.map(([k, i]) => `<a class="mapa-karta" href="#${esc(icao)}/${i}">${esc(k.n)}</a>`).join("") : "";
+    }).catch(() => {});
     if (cicho && $("#mapa-metar").dataset.icao === icao) return;
     let zr, m = null;
     try {

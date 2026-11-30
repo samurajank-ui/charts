@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import time
 
 import requests
 
@@ -132,6 +133,121 @@ def sektory():
     return {"fir": granice, "prefiksy": pref, "tracon": tracon}
 
 
+# ------------------------------------------------------------------ OpenAIP: przestrzenie, punkty VFR, pomoce
+# Europa i kraje dookoła (ISO 3166-1 alfa-2)
+KRAJE_VFR = """AL AD AT BY BE BA BG HR CY CZ DK EE FO FI FR DE GI GR GL HU IS IE IM IT XK LV LI LT LU MT MD MC ME NL MK NO PL PT RO
+RU SM RS SK SI ES SE CH UA GB VA TR GE AM AZ KZ MA DZ TN LY EG IL LB JO SY IQ IR SA PS GG JE""".split()
+OAIP = "https://api.core.openaip.net/api"
+CACHE_OAIP = os.path.join(ROOT, "cache", "openaip.json")
+WAZNOSC = 7 * 86400     # dane OpenAIP odświeżane raz w tygodniu
+
+
+def _granica(l):
+    """{value, unit, referenceDatum} -> 'GND' / '2500 ft MSL' / 'FL95'"""
+    if not isinstance(l, dict):
+        return ""
+    v, u, r = l.get("value"), l.get("unit"), l.get("referenceDatum")
+    if u == 6:
+        return f"FL{v}"
+    if v in (0, None) and r == 0:
+        return "GND"
+    jedn = {0: "m", 1: "ft"}.get(u, "ft")
+    return f"{v} {jedn} {({0: 'AGL', 1: 'MSL', 2: 'STD'}).get(r, '')}".strip()
+
+
+def _pobierz_oaip(klucz, zasob, kraj):
+    wyn, strona = [], 1
+    while True:
+        for proba in range(4):
+            r = S.get(f"{OAIP}/{zasob}", params={"country": kraj, "page": strona, "limit": 1000},
+                      headers={"x-openaip-api-key": klucz}, timeout=120)
+            if r.status_code == 429:
+                time.sleep(5 * (proba + 1))
+                continue
+            break
+        r.raise_for_status()
+        d = r.json()
+        wyn += d.get("items", [])
+        if strona >= (d.get("totalPages") or 1):
+            return wyn
+        strona += 1
+
+
+def _dane_oaip():
+    try:
+        c = json.load(open(CACHE_OAIP, encoding="utf-8"))
+        if time.time() - c.get("czas", 0) < WAZNOSC and c.get("kraje"):
+            log(f"  OpenAIP: z pamięci ({len(c['kraje'])} krajów)")
+            return c
+    except Exception:  # noqa: BLE001
+        c = None
+    klucz = os.environ.get("OPENAIP_API_KEY", "").strip()
+    if not klucz:
+        log("  OpenAIP: brak klucza OPENAIP_API_KEY – warstwa VFR pominięta")
+        return c
+    nowe = {"czas": time.time(), "kraje": {}}
+    for kraj in KRAJE_VFR:
+        try:
+            nowe["kraje"][kraj] = {z: _pobierz_oaip(klucz, z, kraj) for z in ("airspaces", "reporting-points", "navaids")}
+            log(f"  OpenAIP {kraj}: " + ", ".join(f"{z} {len(v)}" for z, v in nowe["kraje"][kraj].items()))
+        except Exception as e:  # noqa: BLE001
+            log(f"  OpenAIP {kraj}: błąd {e}")
+            if c and kraj in c.get("kraje", {}):
+                nowe["kraje"][kraj] = c["kraje"][kraj]
+    os.makedirs(os.path.dirname(CACHE_OAIP), exist_ok=True)
+    with open(CACHE_OAIP, "w", encoding="utf-8") as f:
+        json.dump(nowe, f, separators=(",", ":"))
+    return nowe
+
+
+def vfr():
+    """site/data/mapa/vfr/{lat}_{lon}.json – kafle 10°×10°: a = przestrzenie, p = punkty VFR, n = pomoce"""
+    c = _dane_oaip()
+    if not c:
+        return
+    kafle = {}
+    kafel = lambda lat, lon: f"{int((lat + 90) // 10) * 10 - 90}_{int((lon + 180) // 10) * 10 - 180}"   # noqa: E731
+    widziane = set()
+    for kraj, d in c["kraje"].items():
+        for a in d.get("airspaces", []):
+            g = zaokr(a.get("geometry"), 3)
+            if not g or a.get("_id") in widziane:
+                continue
+            widziane.add(a.get("_id"))
+            wsp = [p for poly in g for ring in poly for p in ring]
+            la0, la1 = min(p[0] for p in wsp), max(p[0] for p in wsp)
+            lo0, lo1 = min(p[1] for p in wsp), max(p[1] for p in wsp)
+            rek = {"i": a.get("_id"), "n": a.get("name", ""), "t": a.get("type"), "k": a.get("icaoClass"),
+                   "d": _granica(a.get("lowerLimit")), "g": _granica(a.get("upperLimit")), "x": g}
+            for la in range(int((la0 + 90) // 10), int((la1 + 90) // 10) + 1):
+                for lo in range(int((lo0 + 180) // 10), int((lo1 + 180) // 10) + 1):
+                    kafle.setdefault(f"{la * 10 - 90}_{lo * 10 - 180}", {"a": [], "p": [], "n": []})["a"].append(rek)
+        for p in d.get("reporting-points", []):
+            try:
+                lon, lat = p["geometry"]["coordinates"][:2]
+            except (KeyError, TypeError, ValueError):
+                continue
+            kafle.setdefault(kafel(lat, lon), {"a": [], "p": [], "n": []})["p"].append(
+                [p.get("name", ""), round(lat, 4), round(lon, 4), 1 if p.get("compulsory") else 0])
+        for n in d.get("navaids", []):
+            try:
+                lon, lat = n["geometry"]["coordinates"][:2]
+            except (KeyError, TypeError, ValueError):
+                continue
+            f = n.get("frequency") or {}
+            czest = f"{f.get('value')} {'kHz' if f.get('unit') == 1 else 'MHz'}" if f.get("value") else ""
+            kafle.setdefault(kafel(lat, lon), {"a": [], "p": [], "n": []})["n"].append(
+                [n.get("identifier", ""), n.get("name", ""), n.get("type"), czest, round(lat, 4), round(lon, 4)])
+    kat = os.path.join(OUT, "vfr")
+    os.makedirs(kat, exist_ok=True)
+    for k, v in kafle.items():
+        with open(os.path.join(kat, f"{k}.json"), "w", encoding="utf-8") as f:
+            json.dump(v, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(kat, "indeks.json"), "w", encoding="utf-8") as f:
+        json.dump({"kafle": sorted(kafle), "czas": int(c["czas"]), "kraje": sorted(c["kraje"])}, f, separators=(",", ":"))
+    log(f"  VFR: {len(kafle)} kafli, {len(widziane)} przestrzeni")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     ok = True
@@ -143,6 +259,10 @@ def main():
         except Exception as e:  # noqa: BLE001
             log(f"  {nazwa}: błąd {e}")
             ok = False
+    try:
+        vfr()
+    except Exception as e:  # noqa: BLE001
+        log(f"  VFR: błąd {e}")
     return 0 if ok else 1
 
 

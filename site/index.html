@@ -76,6 +76,11 @@
   <div class="mapa-pasek">
     <label>Sieć <select id="mapa-siec"><option value="VATSIM">VATSIM</option><option value="IVAO">IVAO</option><option value="BRAK">wyłączona</option></select></label>
     <label>Podkład <select id="mapa-podklad"><option value="teren">Teren (VFR)</option><option value="osm">Mapa drogowa</option><option value="ciemna">Ciemna</option></select></label>
+    <span class="mapa-warstwy">VFR:
+      <label><input type="checkbox" id="mapa-vfr-a"> przestrzenie</label>
+      <label><input type="checkbox" id="mapa-vfr-p"> punkty</label>
+      <label><input type="checkbox" id="mapa-vfr-n"> VOR/NDB</label>
+      <span id="mapa-vfr-info" class="szary maly"></span></span>
     <input id="mapa-szukaj" type="search" placeholder="Skocz do lotniska (ICAO)" autocomplete="off" spellcheck="false">
     <span id="mapa-status" class="szary maly"></span>
     <a class="przycisk" href="#">Zamknij mapę</a>
