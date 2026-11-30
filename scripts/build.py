@@ -994,19 +994,20 @@ def zrodlo_br(cfg, limit=None):
         kody = kody[:limit]
     dzis = dt.date.today().isoformat()
 
-    def jedno(icao):
-        try:
-            rr = get(f"https://aisweb.decea.mil.br/?i=cartas&codigo={icao}", timeout=60)
-        except Exception:  # noqa: BLE001
-            return icao, []
-        karty, byly = [], set()
-        for tr in BeautifulSoup(rr.content, "lxml").find_all("tr"):
+    token = (re.search(r'name="busca"\s+value="([^"]+)"', r.text) or re.search(r'value="([^"]+)"\s+name="busca"', r.text))
+    token = token.group(1) if token else ""
+    log(f"    token formularza: {'jest' if token else 'brak'}")
+
+    def wiersze(html, dozwolone):
+        out, byly = [], set()
+        for tr in BeautifulSoup(html, "lxml").find_all("tr"):
             tds = tr.find_all("td")
             a = tr.find("a", href=re.compile(r"download/\?arquivo="))
             if len(tds) < 6 or not a:
                 continue
             tx = [_czysc(td.get_text(" ", strip=True)) for td in tds]
-            if tx[1] != icao:
+            icao = tx[1]
+            if icao not in dozwolone:
                 continue
             typ, nazwa, data = tx[2].upper(), tx[3], tx[5]
             if re.match(r"\d{4}-\d\d-\d\d$", data) and data > dzis:
@@ -1024,15 +1025,33 @@ def zrodlo_br(cfg, limit=None):
                 p_ = z_tekstu(opis)
                 if p_:
                     k["p"] = p_
-            karty.append(k)
-        return icao, karty
+            out.append((icao, k))
+        return out
 
-    lotniska = {}
-    with ThreadPoolExecutor(6) as ex:
-        for icao, karty in ex.map(jedno, kody):
-            if karty:
-                karty.sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["n"]))
-                lotniska[icao] = {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": karty}
+    def paczka(kod_lista):
+        dane = {"icaocode": ",".join(kod_lista), "tipo": "0", "carta": "", "pe": "0", "amdt": "0", "uso": "all", "busca": token}
+        for proba in range(3):
+            try:
+                rr = S.post(baza, data=dane, timeout=90)
+                if rr.ok:
+                    return wiersze(rr.content, set(kod_lista))
+            except Exception:  # noqa: BLE001
+                time.sleep(2 * (proba + 1))
+        return []
+
+    paczki = [kody[i_:i_ + 18] for i_ in range(0, len(kody), 18)]
+    lotniska, uzyte = {}, set()
+    with ThreadPoolExecutor(4) as ex:
+        wyniki = list(ex.map(paczka, paczki))
+    wyniki.append(wiersze(r.content, set(kody)))      # tabela ze strony startowej (zapas, gdyby POST nie działał)
+    for wyn in wyniki:
+            for icao, k in wyn:
+                if k["u"] in uzyte:
+                    continue
+                uzyte.add(k["u"])
+                lotniska.setdefault(icao, {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": []})["karty"].append(k)
+    for l in lotniska.values():
+        l["karty"].sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["n"]))
     log(f"    lotnisk: {len(lotniska)} z {len(kody)}, kart: {sum(len(l['karty']) for l in lotniska.values())}")
     if not lotniska:
         raise RuntimeError("AISWEB BR: 0 kart")
