@@ -237,6 +237,15 @@ def analiza(tekst: str, kat: str) -> dict:
             q = _QUALIF.search(naglowek)
             dopisek = re.sub(r"\s+", " ", q.group(1)).title() if q else ""
             wynik["t"] = nazwa + (f" – {dopisek}" if dopisek else "")
+        else:   # brak tytułu – rozpoznaj po treści (UK: tabele kodowania, BA: lista punktów, ZEA: plan lotniska)
+            J = re.sub(r"\s+", " ", T)
+            if re.search(r"PATH\s*TERM|TERM-\s*PATH|INATOR\s+TERM|FLY-?\s*OVER[\s\S]{0,250}?(WAYPOINT|TRACK)|WAYPOINT[\s\S]{0,250}?FLY-?\s*OVER", J):
+                wynik.update({"c": "REF", "t": "Procedure Coding Table"})
+            elif re.search(r"(W/?P\s*ID|WAYPOINT|IDENTIFIER)[\s\S]{0,120}?LATITUDE[\s\S]{0,40}?LONGITUDE", J):
+                wynik.update({"c": "REF", "t": "Waypoint List"})
+            elif len(re.findall(r"\bAPRON\b", J)) >= 3 and re.search(r"\bTERMINAL\b|\bTWY\b|TAXIWAY|CONTROL\s+TOWER", J) \
+                    and not re.search(r"APPROACH|DEPARTURE|ARRIVAL|OBSTACLE|MINIMUM|VFR|VISUAL", J):
+                wynik.update({"c": "GND", "t": "Aerodrome Chart"})
     if wynik["t"]:
         wynik["r"] = pasy(wynik["t"])
     return wynik
