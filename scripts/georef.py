@@ -58,10 +58,10 @@ def wartosc(m, dl):
 
 
 # ------------------------------------------------------------------ słowa z pozycjami
-def _slowa_tekst(pdf):
+def _slowa_tekst(pdf, strona=1):
     """[(tekst, x0, y0, x1, y1)] w punktach, z warstwy tekstowej"""
     try:
-        out = subprocess.run(["pdftotext", "-bbox", "-f", "1", "-l", "1", pdf, "-"], capture_output=True, text=True, timeout=60).stdout
+        out = subprocess.run(["pdftotext", "-bbox", "-f", str(strona), "-l", str(strona), pdf, "-"], capture_output=True, text=True, timeout=60).stdout
     except Exception:  # noqa: BLE001
         return [], None
     m = re.search(r'<page width="([\d.]+)" height="([\d.]+)"', out)
@@ -71,10 +71,10 @@ def _slowa_tekst(pdf):
     return sl, roz
 
 
-def _slowa_ocr(pdf, dpi=200):
+def _slowa_ocr(pdf, dpi=200, strona=1):
     with tempfile.TemporaryDirectory() as d:
         try:
-            subprocess.run(["pdftoppm", "-r", str(dpi), "-f", "1", "-l", "1", "-gray", "-png", pdf, os.path.join(d, "s")],
+            subprocess.run(["pdftoppm", "-r", str(dpi), "-f", str(strona), "-l", str(strona), "-gray", "-png", pdf, os.path.join(d, "s")],
                            check=True, timeout=120, capture_output=True)
             png = sorted(x for x in os.listdir(d) if x.endswith(".png"))
             if not png:
@@ -133,7 +133,13 @@ def _srodek(poz, a, b):
     return ((p[0][0] + p[-1][0]) / 2, sum(q[1] for q in p) / len(p))
 
 
-def obserwacje(slowa):
+def _wys(poz):
+    p = [q for q in poz if q]
+    return max(4.0, (p[-1][0] - p[0][0]) / max(1, len(p)) * 1.6) if p else 8.0
+
+
+def obserwacje(slowa, slownik=None):
+    """slownik: {NAZWA: (lat, lon)} z innych stron karty / bazy punktów – nazwy narysowane na karcie stają się punktami"""
     obs, nazwy = [], {}
     L = _linie(slowa)
     for t, poz in L:
@@ -156,12 +162,24 @@ def obserwacje(slowa):
             else:
                 c = _srodek(poz, i, j)
                 if c:
-                    obs.append({"y": c[1], "lat": v})
+                    p0 = next((q for q in poz[i:j] if q), c)
+                    obs.append({"y": c[1], "lat": v, "_x": c[0], "_x0": p0[0], "_h": _wys(poz)})
         for q in lony:
             if q not in uzyte:
                 c = _srodek(poz, q[1], q[2])
                 if c:
-                    obs.append({"x": c[0], "lon": q[0]})
+                    p0 = next((z for z in poz[q[1]:q[2]] if z), c)
+                    obs.append({"x": c[0], "lon": q[0], "_y": c[1], "_x0": p0[0]})
+    # etykiety w dwóch liniach: szerokość nad długością (Polska, Czechy…) -> punkt
+    sam_lat = [o for o in obs if "lat" in o and "x" not in o and "_x" in o]
+    sam_lon = [o for o in obs if "lon" in o and "y" not in o and "_y" in o]
+    for a in sam_lat:
+        b = min((q for q in sam_lon if 0 < q["_y"] - a["y"] < 3.2 * a["_h"] and abs(q["_x0"] - a["_x0"]) < 6 * a["_h"]),
+                key=lambda q: q["_y"] - a["y"], default=None)
+        if b:
+            obs.append({"x": (a["_x"] + b["x"]) / 2, "y": (a["y"] + b["_y"]) / 2, "lat": a["lat"], "lon": b["lon"]})
+    for n, (la, lo) in (slownik or {}).items():
+        nazwy.setdefault(n, (la, lo, -1e9))
     if nazwy:
         for t, poz in L:
             for m in re.finditer(r"\b([A-Z]{2,5}\d{0,3})\b", t):
@@ -175,14 +193,36 @@ def obserwacje(slowa):
     return obs
 
 
-def dopasuj(obs, W, H):
+def skala_z_tekstu(tekst, lat):
+    """'SCALE 1:750 000' / 'SCALE 750 000' / '1 : 25 000' -> punkty PDF na stopień szerokości"""
+    m = re.search(r"SCALE\s*(?:1\s*[:/]\s*)?(\d{1,3}(?:[ ,.]?\d{3}){1,2})\b|\b1\s*:\s*(\d{1,3}(?:[ ,.]\d{3}){1,2})\b", tekst.upper())
+    if not m:
+        return None
+    mian = int(re.sub(r"\D", "", m.group(1) or m.group(2)))
+    if not 2000 <= mian <= 2_000_000:
+        return None
+    return 111320.0 / mian * 72 / 0.0254 * (1.0 if lat is None else 1.0)
+
+
+def dopasuj(obs, W, H, s_znane=None):
     lats = sorted(o["lat"] for o in obs if "lat" in o)
-    if len(lats) < 2:
+    if len(lats) < (1 if s_znane else 2):
         return None
     lat0 = lats[len(lats) // 2]
     k = math.cos(math.radians(lat0))
     X = [(o["x"], o["lon"] * k) for o in obs if "x" in o and "lon" in o]
     Y = [(o["y"], o["lat"]) for o in obs if "y" in o and "lat" in o]
+    if s_znane:
+        # znana skala: wystarczy przesunięcie (konsensus z punktów)
+        tol = max(6.0, math.hypot(W, H) * 0.012)
+        txs = [x - s_znane * Xv for x, Xv in X]
+        tys = [y + s_znane * Yv for y, Yv in Y]
+        if txs and tys:
+            bx = max(txs, key=lambda t: sum(1 for u in txs if abs(u - t) < tol))
+            by = max(tys, key=lambda t: sum(1 for u in tys if abs(u - t) < tol))
+            px = [u for u in txs if abs(u - bx) < tol]; py = [u for u in tys if abs(u - by) < tol]
+            if len(px) >= 2 and len(py) >= 2 or (len(px) >= 1 and len(py) >= 1 and len(X) <= 2):
+                return [round(s_znane, 4), round(sum(px) / len(px), 3), round(sum(py) / len(py), 3), round(k, 6)]
     if len(X) < 2 or len(Y) < 2:
         return None
     kand = []
@@ -237,23 +277,63 @@ def dopasuj(obs, W, H):
     return [round(s, 4), round(tx, 3), round(ty, 3), round(k, 6)]
 
 
-def georef(dane: bytes):
+def slownik_ze_slow(slowa):
+    """wiersze tabel 'NAZWA ... 50°04'40"N 019°47'05"E' -> {NAZWA: (lat, lon)}"""
+    wyn = {}
+    for t, _poz in _linie(slowa):
+        for ml in RE_LAT.finditer(t):
+            la = wartosc(ml, False)
+            if la is None:
+                continue
+            mo = RE_LON.search(t, ml.end())
+            if not mo or mo.start() - ml.end() > 8:
+                continue
+            lo = wartosc(mo, True)
+            n = re.search(r"\b([A-Z]{2,5}\d{0,3})\b[^A-Z]*$", t[max(0, ml.start() - 40):ml.start()])
+            if lo is not None and n and not NIE_NAZWY.match(n.group(1)):
+                wyn[n.group(1)] = (la, lo)
+    return wyn
+
+
+def _slowa(pdf, strona, wymus_ocr=False):
+    sl, roz = ([], None) if wymus_ocr else _slowa_tekst(pdf, strona)
+    if (wymus_ocr or sum(1 for q in sl if re.search(r"\d", q[0])) < 40) and shutil.which("tesseract"):
+        sl2, roz2 = _slowa_ocr(pdf, strona=strona)
+        if len(sl2) > len(sl):
+            return sl2, roz2
+    return sl, roz
+
+
+def georef(dane: bytes, baza=None, stron=4):
+    """baza: {NAZWA: (lat, lon)} – znane punkty (np. VOR/punkty VFR z OpenAIP)"""
     if not (shutil.which("pdftotext") and shutil.which("pdftoppm")):
         return None
     with tempfile.TemporaryDirectory() as d:
         pdf = os.path.join(d, "k.pdf")
         with open(pdf, "wb") as f:
             f.write(dane)
-        sl, roz = _slowa_tekst(pdf)
-        if roz:
-            g = dopasuj(obserwacje(sl), *roz)
-            if g:
-                return g
-        if shutil.which("tesseract") and sum(1 for s in sl if re.search(r"\d", s[0])) < 40:
-            sl, roz = _slowa_ocr(pdf)
-            if roz:
-                return dopasuj(obserwacje(sl), *roz)
-    return None
+        sl, roz = _slowa(pdf, 1)
+        if not roz:
+            return None
+        g = dopasuj(obserwacje(sl), *roz)
+        if g:
+            return g
+        # nazwy punktów: tabele z tej i kolejnych stron + baza znanych punktów
+        slownik = dict(baza or {})
+        slownik.update(slownik_ze_slow(sl))
+        try:
+            n = int(re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", pdf], capture_output=True, text=True, timeout=30).stdout).group(1))
+        except Exception:  # noqa: BLE001
+            n = 1
+        for st in range(2, min(n, stron) + 1):
+            slownik.update(slownik_ze_slow(_slowa(pdf, st)[0]))
+        obs = obserwacje(sl, slownik)
+        g = dopasuj(obs, *roz)
+        if g:
+            return g
+        sk = skala_z_tekstu(" ".join(q[0] for q in sl), None)
+        return dopasuj(obs, *roz, s_znane=sk) if sk else None
+
 
 
 if __name__ == "__main__":
