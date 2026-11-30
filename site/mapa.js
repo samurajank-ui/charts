@@ -100,8 +100,9 @@
         radius: r, weight: 2, color: a[4] ? "#1f6fd1" : "#6b7785", fillColor: a[4] ? "#3d9bff" : "#c8d0d8", fillOpacity: 0.9,
       }).addTo(wLotniska);
       m.on("click", () => pokazLotnisko(a[0]));
-      m.bindTooltip(`<b>${esc(a[0])}</b> ${esc(a[5])}${a[4] ? ` · ${a[4]} kart` : ""}`,
-        etykiety ? { permanent: true, direction: "right", className: "mapa-etykieta", offset: [6, 0] } : { direction: "top" });
+      // na mapie tylko kod ICAO; pełna nazwa w dymku po najechaniu, gdy etykiet nie ma
+      if (etykiety) m.bindTooltip(esc(a[0]), { permanent: true, direction: "right", className: "mapa-etykieta", offset: [6, 0] });
+      else m.bindTooltip(`<b>${esc(a[0])}</b> ${esc(a[5])}${a[4] ? ` · ${a[4]} kart` : ""}`, { direction: "top" });
     }
   }
 
