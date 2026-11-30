@@ -34,7 +34,7 @@
   const warstwyVfr = Object.assign({ a: true, p: true, n: true, l: true, s: true, ctr: true, tma: true, rpd: true, tra: true, tmz: true, inne: true },
     LS.get("mapa-warstwy", {}));
   let LOT = null, IDX = null, SEK = null;
-  let widoczna = false;
+  let widoczna = false, czekaIcao = null;
   let stacje = [], siecWybor = LS.get("mapa-siec", "VATSIM"), czas = null, licznik = null, wybrane = null;
 
   async function json(u) { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); return r.json(); }
@@ -80,7 +80,8 @@
     });
     $("#mapa-szukaj").addEventListener("input", (e) => e.target.classList.remove("zle"));
     Promise.all([
-      json(dane("data/mapa/lotniska.json")).then((d) => { LOT = d; IDX = new Map(d.map((a) => [a[0], a])); rysujLotniska(); }),
+      json(dane("data/mapa/lotniska.json")).then((d) => { LOT = d; IDX = new Map(d.map((a) => [a[0], a])); rysujLotniska();
+        if (czekaIcao && IDX.get(czekaIcao)) { const a = IDX.get(czekaIcao); mapa.setView([a[1], a[2]], 12); pokazLotnisko(czekaIcao); } czekaIcao = null; }),
       json(dane("data/mapa/sektory.json")).then((d) => { SEK = d; }),
     ]).catch((e) => status("Nie udało się wczytać danych mapy (" + e.message + ")", true)).finally(() => odswiezSiec());
   }
@@ -416,18 +417,18 @@
     tu.sort((x, y) => KOLEJ_ST.indexOf(x.r) - KOLEJ_ST.indexOf(y.r));
     const aktywne = siecWybor !== "BRAK" && tu.length > 0;
     $("#mapa-tresc").innerHTML = `
-      <div class="apt-kod">${esc(icao)}</div><div class="apt-nazwa">${esc(a ? a[5] : "")}</div>
-      <div class="mapa-akcje">${a && a[4] ? `<a class="przycisk" href="#${esc(icao)}">Karty (${a[4]})</a>` : '<span class="szary maly">Brak kart w bazie</span>'}</div>
+      <div class="mp-naglowek"><div class="apt-kod">${esc(icao)}</div><div class="apt-nazwa">${esc(a ? a[5] : "")}</div>
+      <div class="mapa-akcje">${a && a[4] ? `<a class="btn btn-glowny" href="#${esc(icao)}"><svg class="ik"><use href="#i-otworz"/></svg><span>Karty lotniska · ${a[4]}</span></a>` : '<span class="pill">Brak kart w bazie</span>'}</div></div>
       <div id="mapa-karty-vfr"></div>
-      <h3>METAR <span id="mapa-metar-zr" class="szary maly"></span></h3><pre id="mapa-metar" class="mapa-tekst">…</pre>
-      <h3>${siecWybor === "BRAK" ? "Sieć wyłączona" : `ATC ${esc(siecWybor)}`}</h3>
+      <h3><svg class="ik"><use href="#i-chmura"/></svg>METAR <span id="mapa-metar-zr" class="pill"></span></h3><pre id="mapa-metar" class="mapa-tekst metar">…</pre>
+      <h3><svg class="ik"><use href="#i-radio"/></svg>${siecWybor === "BRAK" ? "Sieć wyłączona" : `ATC ${esc(siecWybor)}`}</h3>
       ${siecWybor === "BRAK" ? "" : tu.length ? tu.map((s) => `<div class="mapa-blok">${opisStacji([s])}${tekstStacji(s)}</div>`).join("")
-        : '<div class="szary maly">Brak aktywnych stanowisk na tym lotnisku.</div>'}
-      ${nad.length ? `<h3>Nad lotniskiem</h3>${nad.map((s) => `<div class="mapa-blok">${opisStacji([s])}${tekstStacji(s)}</div>`).join("")}` : ""}`;
+        : '<div class="pusty-blok">Brak aktywnych stanowisk na tym lotnisku.</div>'}
+      ${nad.length ? `<h3><svg class="ik"><use href="#i-warstwy"/></svg>Nad lotniskiem</h3>${nad.map((s) => `<div class="mapa-blok">${opisStacji([s])}${tekstStacji(s)}</div>`).join("")}` : ""}`;
     if (a && a[4]) json(dane(`data/apt/${encodeURIComponent(icao)}.json`)).then((apt) => {
       if (wybrane !== icao) return;
       const v = apt.karty.map((k, i) => [k, i]).filter(([k]) => /visual|vfr|\bvac\b|circuit|kr[ąa]g|pattern|vrp|reporting/i.test(k.n + " " + (k.o || "")));
-      $("#mapa-karty-vfr").innerHTML = v.length ? `<h3>Karty VFR (kręgi, punkty)</h3>` +
+      $("#mapa-karty-vfr").innerHTML = v.length ? `<h3><svg class="ik"><use href="#i-mapa"/></svg>Karty VFR (kręgi, punkty)</h3>` +
         v.map(([k, i]) => `<a class="mapa-karta" href="#${esc(icao)}/${i}">${esc(k.n)}</a>`).join("") : "";
     }).catch(() => {});
     if (cicho && $("#mapa-metar").dataset.icao === icao) return;
@@ -452,7 +453,8 @@
       widoczna = true;
       const nowa = zbuduj() !== false; setTimeout(() => mapa.invalidateSize(), 0);
       document.title = "Mapa – Charty";
-      if (icao && IDX && IDX.get(icao)) { const a = IDX.get(icao); mapa.setView([a[1], a[2]], 10); pokazLotnisko(icao); }
+      if (icao && IDX && IDX.get(icao)) { const a = IDX.get(icao); mapa.setView([a[1], a[2]], 12); pokazLotnisko(icao); }
+      else if (icao) czekaIcao = icao;
       if (!nowa && !licznik) odswiezSiec();
     },
     ukryj() {
@@ -475,9 +477,9 @@
   const pasek = document.querySelector(".mapa-pasek");
   const box = document.createElement("span");
   box.className = "mapa-xp";
-  box.innerHTML = `<button id="xp-stan" class="przycisk-mapa" type="button" title="Ustaw adres komputera z X-Plane">✈ X-Plane: czekam…</button>
+  box.innerHTML = `<button id="xp-stan" class="btn" type="button" title="Ustaw adres komputera z X-Plane">X-Plane: czekam…</button>
     <label title="Mapa podąża za samolotem"><input type="checkbox" id="xp-sledz"> śledź</label>`;
-  pasek.insertBefore(box, document.getElementById("mapa-szukaj"));
+  document.getElementById("mapa-xp-miejsce").appendChild(box);
   $("#xp-sledz").checked = sledz;
   $("#xp-sledz").onchange = (e) => { sledz = e.target.checked; LS.set("mapa-sledz", sledz); };
   $("#xp-stan").onclick = async () => {
@@ -492,11 +494,11 @@
     const p = e.detail;
     const st = $("#xp-stan");
     if (!p) {
-      st.textContent = "✈ X-Plane: brak połączenia"; st.classList.remove("ok");
+      st.textContent = "X-Plane: brak połączenia"; st.classList.remove("ok");
       const m = mapaGlowna(); if (m && znacznik) { m.removeLayer(znacznik); znacznik = null; }
       return;
     }
-    st.textContent = `✈ GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`; st.classList.add("ok");
+    st.textContent = `GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`; st.classList.add("ok");
     const m = mapaGlowna();
     if (m) {
       if (!znacznik) znacznik = L.marker([p.lat, p.lon], { icon: ikona(p.hdg, 34), zIndexOffset: 2000, interactive: false }).addTo(m);

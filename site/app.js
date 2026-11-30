@@ -101,8 +101,9 @@ async function otworzLotnisko(icao, kartaIdx) {
   $("#apt-icao").textContent = apt.icao;
   $("#apt-iata").textContent = apt.iata || "";
   $("#apt-nazwa").textContent = apt.nazwa || "";
-  $("#apt-info").innerHTML = apt.brak ? esc([apt.miasto, apt.kraj].filter(Boolean).join(", ")) :
-    `${esc([apt.miasto, apt.kraj].filter(Boolean).join(", "))} · ${esc(apt.zrodlo)} · AIRAC ${esc(apt.cykl)}${apt.od ? " (od " + esc(apt.od) + ")" : ""}`;
+  const pill = (t, kl = "") => (t ? `<span class="pill ${kl}">${esc(t)}</span>` : "");
+  $("#apt-info").innerHTML = pill([apt.miasto, apt.kraj].filter(Boolean).join(", ")) + (apt.brak ? "" :
+    pill(apt.zrodlo, "zrodlo") + pill(`AIRAC ${apt.cykl}${apt.od ? " · od " + apt.od : ""}`, "airac"));
   document.title = `${apt.icao} – Charty`;
   odswiezGwiazdke();
   if (czekaFiltr != null) {
@@ -288,9 +289,10 @@ window.addEventListener("hashchange", trasa);
 (async () => {
   AIP = await json("aip-linki.json").catch(() => ({}));
   json("data/status.json").then((s) => {
-    $("#zrodla").innerHTML = s.zrodla.map((z) => `<li><span class="${z.ok ? "ok" : "zle"}">${z.ok ? "●" : "○"}</span>
-      <span>${esc(z.nazwa)}${z.ok ? ` <span class="szary">· ${z.lotnisk} lotnisk · AIRAC ${esc(z.cykl)}</span>` : ' <span class="szary">· chwilowo niedostępne</span>'}</span></li>`).join("") +
-      `<li class="szary maly">Aktualizacja: ${esc(s.zbudowano)}</li>`;
+    const ok = s.zrodla.filter((z) => z.ok).length;
+    $("#zrodla").innerHTML = `<li class="zr-suma"><b>${ok}</b> z ${s.zrodla.length} źródeł działa · aktualizacja ${esc(s.zbudowano)}</li>` +
+      s.zrodla.map((z) => `<li><i class="dot ${z.ok ? "ok" : "zle"}"></i><span class="zr-n">${esc(z.nazwa)}</span>
+      <span class="zr-d">${z.ok ? `${z.lotnisk} lotn. · ${esc(z.cykl)}` : "niedostępne"}</span></li>`).join("");
   }).catch(() => {});
   trasa();
 })();

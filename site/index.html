@@ -7,44 +7,76 @@
 <meta name="description" content="Darmowe karty SID, STAR, APP i lotniskowe z oficjalnych AIP. Do symulacji lotu.">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="preload" href="vendor/fonty/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-szukaj" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="M20.5 20.5 16.3 16.3"/></symbol>
+    <symbol id="i-mapa" viewBox="0 0 24 24"><path d="M2 6.5v14l6.5-3 7 3 6.5-3v-14l-6.5 3-7-3z"/><path d="M8.5 3.5v14M15.5 6.5v14"/></symbol>
+    <symbol id="i-ksiezyc" viewBox="0 0 24 24"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/></symbol>
+    <symbol id="i-gwiazda" viewBox="0 0 24 24"><path d="m12 2.8 2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.6l-5.8 3 1.1-6.4-4.7-4.6 6.5-.9z"/></symbol>
+    <symbol id="i-warstwy" viewBox="0 0 24 24"><path d="M12 2.5 2.5 7.5 12 12.5l9.5-5z"/><path d="m2.5 12 9.5 5 9.5-5M2.5 16.5l9.5 5 9.5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-gora" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+    <symbol id="i-dol" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-wstecz" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-otworz" viewBox="0 0 24 24"><path d="M18 13.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5.5"/><path d="M15 3h6v6M10 14 21 3"/></symbol>
+    <symbol id="i-samolot" viewBox="0 0 24 24"><path d="M10.2 21.5 12 20l1.8 1.5v-2.2L12.9 18l.2-5.1 7.9 2.9v-2.2l-7.8-5V3.9C13.2 2.8 12.7 2 12 2s-1.2.8-1.2 1.9v4.7L3 13.6v2.2l7.9-2.9.2 5.1-.9 1.3z"/></symbol>
+    <symbol id="i-chmura" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 18.5z"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+    <symbol id="i-pobierz" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+    <symbol id="i-kompas" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+  </defs>
+</svg>
+
 <header class="top">
-  <a class="logo" href="./" aria-label="Charty – strona główna"><span class="logo-dot"></span>Charty</a>
+  <a class="logo" href="./" aria-label="Charty – strona główna">
+    <span class="logo-znak"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"/><path d="M16 5.5 19.2 16 16 26.5 12.8 16z" fill="currentColor"/><circle cx="16" cy="16" r="2.2" fill="#0b1017"/></svg></span>
+    <span class="logo-tekst">Charty</span>
+  </a>
   <div class="szukaj">
-    <input id="q" type="search" placeholder="Lotnisko lub lotnisko + procedura (np. EPWA, KJFK, EPWA ROPU1W)" autocomplete="off" spellcheck="false">
+    <svg class="ik szukaj-ik"><use href="#i-szukaj"/></svg>
+    <input id="q" type="search" placeholder="Szukaj lotniska lub procedury – np. EPWA, KJFK, EPWA ROPU1W" autocomplete="off" spellcheck="false">
+    <kbd class="szukaj-kbd">/</kbd>
     <ul id="podpowiedzi" role="listbox" hidden></ul>
   </div>
-  <a id="mapa-przycisk" class="przycisk-mapa" href="#mapa" title="Mapa VFR z ATC VATSIM/IVAO (M)">🗺 Mapa</a>
-  <button id="noc" class="ikona" title="Tryb nocny kart (N)">☾</button>
+  <nav class="top-akcje">
+    <a id="mapa-przycisk" class="btn" href="#mapa" title="Mapa VFR z ATC VATSIM/IVAO (M)"><svg class="ik"><use href="#i-mapa"/></svg><span>Mapa</span></a>
+    <button id="noc" class="btn btn-ikona" title="Tryb nocny kart (N)"><svg class="ik"><use href="#i-ksiezyc"/></svg></button>
+  </nav>
 </header>
 
 <main id="app">
   <aside id="panel">
     <section id="start">
-      <h2>Ulubione</h2>
-      <div id="ulubione" class="chipy"></div>
-      <h2>Ostatnio oglądane</h2>
-      <div id="ostatnie" class="chipy"></div>
-      <h2>Źródła</h2>
-      <ul id="zrodla" class="zrodla"></ul>
+      <div class="sekcja">
+        <h2><svg class="ik"><use href="#i-gwiazda"/></svg>Ulubione</h2>
+        <div id="ulubione" class="chipy"></div>
+      </div>
+      <div class="sekcja">
+        <h2><svg class="ik"><use href="#i-wstecz"/></svg>Ostatnio oglądane</h2>
+        <div id="ostatnie" class="chipy"></div>
+      </div>
+      <div class="sekcja" id="sekcja-zrodla">
+        <h2><svg class="ik"><use href="#i-radio"/></svg>Źródła danych</h2>
+        <ul id="zrodla" class="zrodla"></ul>
+      </div>
       <p class="uwaga">Karty pochodzą z oficjalnych, darmowych AIP i aktualizują się automatycznie co cykl AIRAC.
-        <b>Tylko do symulacji lotu</b>, nie do prawdziwej nawigacji.</p>
+        <b>Tylko do symulacji lotu</b> – nie do prawdziwej nawigacji.</p>
     </section>
 
     <section id="lotnisko" hidden>
       <div class="apt-naglowek">
-        <div>
-          <div class="apt-kod"><span id="apt-icao"></span> <span id="apt-iata" class="szary"></span>
-            <button id="gwiazdka" class="ikona" title="Dodaj do ulubionych">☆</button></div>
-          <div id="apt-nazwa" class="apt-nazwa"></div>
-          <div id="apt-info" class="szary maly"></div>
-        </div>
+        <div class="apt-kod"><span id="apt-icao"></span><span id="apt-iata" class="apt-iata"></span>
+          <button id="gwiazdka" class="btn btn-ikona gwiazdka" title="Dodaj do ulubionych">☆</button></div>
+        <div id="apt-nazwa" class="apt-nazwa"></div>
+        <div id="apt-info" class="apt-info"></div>
       </div>
       <nav id="zakladki" class="zakladki"></nav>
       <div class="filtry">
-        <input id="filtr" type="search" placeholder="Filtruj: ILS 33, ROPU1W, ARDAG…" autocomplete="off">
+        <div class="pole"><svg class="ik"><use href="#i-szukaj"/></svg><input id="filtr" type="search" placeholder="Filtruj: ILS 33, ROPU1W, ARDAG…" autocomplete="off"></div>
         <div id="pasy" class="pasy"></div>
       </div>
       <div id="brak" class="brak" hidden></div>
@@ -54,55 +86,74 @@
 
   <section id="podglad">
     <div class="pasek" id="pasek" hidden>
-      <button id="wstecz" class="ikona tylko-mobile" title="Wróć do listy">←</button>
-      <div class="tytul"><b id="k-nazwa"></b><span id="k-kod" class="szary maly"></span></div>
-      <button id="poprz" class="ikona" title="Poprzednia (↑)">↑</button>
-      <button id="nast" class="ikona" title="Następna (↓)">↓</button>
-      <a id="otworz" class="przycisk" target="_blank" rel="noopener">Otwórz PDF ↗</a>
+      <button id="wstecz" class="btn btn-ikona tylko-mobile" title="Wróć do listy"><svg class="ik"><use href="#i-wstecz"/></svg></button>
+      <div class="tytul"><b id="k-nazwa"></b><span id="k-kod"></span></div>
+      <div class="grupa-btn">
+        <button id="poprz" class="btn btn-ikona" title="Poprzednia (↑)"><svg class="ik"><use href="#i-gora"/></svg></button>
+        <button id="nast" class="btn btn-ikona" title="Następna (↓)"><svg class="ik"><use href="#i-dol"/></svg></button>
+      </div>
+      <a id="otworz" class="btn btn-glowny" target="_blank" rel="noopener"><svg class="ik"><use href="#i-otworz"/></svg><span>Otwórz PDF</span></a>
     </div>
     <iframe id="pdf" title="Podgląd karty" hidden></iframe>
     <div id="pusto" class="pusto">
-      <div id="powitanie">
-        <h1>Wpisz kod lotniska</h1>
-        <p>Np. <a href="#EPWA">EPWA</a>, <a href="#EGLL">EGLL</a>, <a href="#KJFK">KJFK</a>, <a href="#KLAX">KLAX</a></p>
-        <p>Albo od razu procedura: <a href="#" onclick="event.preventDefault();q.value='EPWA ROPU1W';q.focus()">EPWA ROPU1W</a></p>
-        <p class="szary maly">Skróty: <kbd>/</kbd> szukaj · <kbd>↑</kbd><kbd>↓</kbd> poprzednia/następna karta · <kbd>1</kbd>–<kbd>6</kbd> zakładki · <kbd>N</kbd> tryb nocny</p>
+      <div id="powitanie" class="powitanie">
+        <div class="hero-znak"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/><path d="M16 5.5 19.2 16 16 26.5 12.8 16z" fill="currentColor"/></svg></div>
+        <h1>Karty lotniskowe do symulatora</h1>
+        <p class="hero-pod">SID, STAR, podejścia i karty lotnisk z oficjalnych AIP – z nazwami procedur jak w FMS, aktualizowane co AIRAC.</p>
+        <div class="kafle-lotnisk">
+          <a href="#EPWA"><b>EPWA</b><span>Warszawa Chopin</span></a>
+          <a href="#EPKK"><b>EPKK</b><span>Kraków Balice</span></a>
+          <a href="#EGLL"><b>EGLL</b><span>London Heathrow</span></a>
+          <a href="#EDDF"><b>EDDF</b><span>Frankfurt</span></a>
+          <a href="#LFPG"><b>LFPG</b><span>Paris CDG</span></a>
+          <a href="#LOWW"><b>LOWW</b><span>Wien</span></a>
+          <a href="#EHAM"><b>EHAM</b><span>Amsterdam</span></a>
+          <a href="#KJFK"><b>KJFK</b><span>New York JFK</span></a>
+        </div>
+        <div class="funkcje">
+          <a href="#mapa" class="funkcja"><svg class="ik"><use href="#i-mapa"/></svg><div><b>Mapa VFR</b><span>Strefy, punkty VFR, lotniska ze stanowiskami</span></div></a>
+          <a href="#mapa" class="funkcja"><svg class="ik"><use href="#i-radio"/></svg><div><b>VATSIM i IVAO</b><span>Aktywne sektory, ATIS, METAR</span></div></a>
+          <a href="#" class="funkcja" onclick="event.preventDefault();q.value='EPWA ROPU1W';q.focus();q.dispatchEvent(new Event('input'))"><svg class="ik"><use href="#i-szukaj"/></svg><div><b>Szukaj procedury</b><span>Np. „EPWA ROPU1W” – od razu właściwa karta</span></div></a>
+        </div>
+        <p class="skroty"><kbd>/</kbd> szukaj <i></i> <kbd>↑</kbd><kbd>↓</kbd> poprzednia/następna karta <i></i> <kbd>1</kbd>–<kbd>6</kbd> zakładki <i></i> <kbd>N</kbd> tryb nocny <i></i> <kbd>M</kbd> mapa</p>
       </div>
-      <div id="wybierz" hidden><h1>Wybierz kartę z listy</h1></div>
+      <div id="wybierz" class="wybierz" hidden><svg class="ik"><use href="#i-wstecz"/></svg><h2>Wybierz kartę z listy</h2><p>Strzałki ↑ ↓ przełączają karty.</p></div>
     </div>
   </section>
 </main>
 
 <section id="mapa-widok" hidden>
   <div class="mapa-pasek">
-    <label>Sieć <select id="mapa-siec"><option value="VATSIM">VATSIM</option><option value="IVAO">IVAO</option><option value="BRAK">wyłączona</option></select></label>
-    <label>Podkład <select id="mapa-podklad"><option value="icao">ICAO VFR</option><option value="teren">Teren (topograficzna)</option><option value="osm">Mapa drogowa</option><option value="ciemna">Ciemna</option></select></label>
+    <div class="grupa-pole"><svg class="ik"><use href="#i-radio"/></svg><select id="mapa-siec" title="Sieć ATC"><option value="VATSIM">VATSIM</option><option value="IVAO">IVAO</option><option value="BRAK">Sieć wyłączona</option></select></div>
+    <div class="grupa-pole"><svg class="ik"><use href="#i-mapa"/></svg><select id="mapa-podklad" title="Podkład mapy"><option value="icao">ICAO VFR</option><option value="teren">Teren (topograficzna)</option><option value="osm">Mapa drogowa</option><option value="ciemna">Ciemna</option></select></div>
     <span class="mapa-warstwy">
-      <button id="mapa-warstwy-btn" class="przycisk-mapa" type="button">☰ Warstwy</button>
+      <button id="mapa-warstwy-btn" class="btn" type="button"><svg class="ik"><use href="#i-warstwy"/></svg><span>Warstwy</span></button>
       <div id="mapa-warstwy-panel" hidden>
+        <div class="wp-tytul">Warstwy mapy</div>
         <label class="glowna"><input type="checkbox" data-w="a"> Strefy z AIP</label>
         <div class="pod">
           <label><input type="checkbox" data-w="ctr"> <i style="background:#d9363e"></i>CTR / ATZ / MATZ</label>
           <label><input type="checkbox" data-w="tma"> <i style="background:#2a6fd6"></i>TMA / CTA</label>
           <label><input type="checkbox" data-w="rpd"> <i style="background:#e03030"></i>Strefy P / R / D</label>
           <label><input type="checkbox" data-w="tra"> <i style="background:#7a4bd1"></i>TRA / TSA</label>
-          <label><input type="checkbox" data-w="tmz"> <i style="background:#555"></i>TMZ / RMZ</label>
+          <label><input type="checkbox" data-w="tmz"> <i style="background:#777"></i>TMZ / RMZ</label>
           <label><input type="checkbox" data-w="inne"> <i style="background:#2e9e4f"></i>Inne (szybowce, sport…)</label>
         </div>
         <label class="glowna"><input type="checkbox" data-w="p"> Punkty VFR</label>
         <label class="glowna"><input type="checkbox" data-w="n"> VOR / NDB</label>
-        <label class="glowna"><input type="checkbox" data-w="l"> Lotniska</label>
+        <label class="glowna"><input type="checkbox" data-w="l"> Lotniska i stanowiska</label>
         <label class="glowna"><input type="checkbox" data-w="s"> Sektory ATC (VATSIM/IVAO)</label>
       </div>
-      <span id="mapa-vfr-info" class="szary maly"></span></span>
-    <input id="mapa-szukaj" type="search" placeholder="Skocz do lotniska (ICAO)" autocomplete="off" spellcheck="false">
-    <span id="mapa-status" class="szary maly"></span>
-    <a class="przycisk" href="#">Zamknij mapę</a>
+    </span>
+    <span id="mapa-xp-miejsce"></span>
+    <div class="grupa-pole szukaj-mapa"><svg class="ik"><use href="#i-szukaj"/></svg><input id="mapa-szukaj" type="search" placeholder="Skocz do lotniska (ICAO)" autocomplete="off" spellcheck="false"></div>
+    <span class="mapa-stany"><span id="mapa-status"></span><span id="mapa-vfr-info"></span></span>
+    <a class="btn btn-ikona mapa-zamknij-widok" href="#" title="Zamknij mapę (M)"><svg class="ik"><use href="#i-x"/></svg></a>
   </div>
   <div class="mapa-cialo">
     <div id="mapa"></div>
     <aside id="mapa-panel" hidden>
-      <button id="mapa-zamknij" class="ikona" title="Zamknij">✕</button>
+      <button id="mapa-zamknij" class="btn btn-ikona" title="Zamknij"><svg class="ik"><use href="#i-x"/></svg></button>
       <div id="mapa-tresc"></div>
     </aside>
   </div>

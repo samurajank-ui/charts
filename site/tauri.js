@@ -50,14 +50,14 @@
       else if (z.bledy) stan = `<span class="zle">AIRAC ${esc(z.cykl)} · ${z.bledy} kart nie pobrano (ponowi)</span>`;
       else stan = `<span class="ok">✓ AIRAC ${esc(z.cykl)}</span>`;
       return `<li><div><b>${esc(nazwa(kod))}</b> <span class="szary maly">${esc(kod)} · ${d.lotnisk || z.lotnisk || 0} lotnisk · ${z.kart || d.kart || 0} kart · ${rozmiar(z.bajty)}</span>
-        <div class="maly">${stan}</div></div><button class="ikona" data-usun="${esc(kod)}" title="Usuń z dysku">✕</button></li>`;
+        <div class="maly">${stan}</div></div><button class="btn btn-ikona" data-usun="${esc(kod)}" title="Usuń z dysku">✕</button></li>`;
     }).join("");
     const reszta = Object.keys(S.dostepne).filter((k) => !S.zainstalowane[k] && k !== "XX")
       .sort((a, b) => nazwa(a).localeCompare(nazwa(b), "pl"));
     box.innerHTML = `<ul class="offline-lista">${wiersze || '<li class="szary maly">Brak – dodaj kraj, a jego karty będą dostępne bez internetu i same się zaktualizują przy nowym AIRAC.</li>'}</ul>
       <div class="offline-dodaj"><select id="kraj-wybor"><option value="">+ Dodaj kraj…</option>${reszta.map((k) =>
         `<option value="${esc(k)}">${esc(nazwa(k))} (${S.dostepne[k].kart} kart)</option>`).join("")}</select>
-      <button id="sprawdz" class="przycisk" ${P ? "disabled" : ""}>${P ? "Aktualizuję…" : "Sprawdź teraz"}</button></div>
+      <button id="sprawdz" class="btn btn-glowny" ${P ? "disabled" : ""}>${P ? "Aktualizuję…" : "Sprawdź teraz"}</button></div>
       <div class="szary maly">${S.airac ? "Aktualny AIRAC: " + esc(S.airac) + " · " : ""}${S.sprawdzono ? "sprawdzono " + esc(new Date(S.sprawdzono * 1000).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })) : "jeszcze nie sprawdzono"}
         ${S.blad ? `<br><span class="zle">${esc(S.blad)}</span>` : ""}</div>`;
   }
@@ -70,8 +70,9 @@
   document.addEventListener("DOMContentLoaded", () => {
     const start = document.getElementById("start");
     const h = document.createElement("div");
-    h.innerHTML = '<h2>Kraje offline</h2><div id="offline" class="offline"></div>';
-    start.insertBefore(h, start.querySelector("h2:nth-of-type(3)"));
+    h.className = "sekcja";
+    h.innerHTML = '<h2><svg class="ik"><use href="#i-pobierz"/></svg>Kraje offline</h2><div id="offline" class="offline"></div>';
+    start.insertBefore(h, document.getElementById("sekcja-zrodla"));
     document.getElementById("offline").addEventListener("change", async (e) => {
       if (e.target.id !== "kraj-wybor" || !e.target.value) return;
       const kod = e.target.value, d = S.dostepne[kod] || {};
