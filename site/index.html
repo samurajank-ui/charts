@@ -77,10 +77,23 @@
   <div class="mapa-pasek">
     <label>Sieć <select id="mapa-siec"><option value="VATSIM">VATSIM</option><option value="IVAO">IVAO</option><option value="BRAK">wyłączona</option></select></label>
     <label>Podkład <select id="mapa-podklad"><option value="icao">ICAO VFR</option><option value="teren">Teren (topograficzna)</option><option value="osm">Mapa drogowa</option><option value="ciemna">Ciemna</option></select></label>
-    <span class="mapa-warstwy">VFR:
-      <label><input type="checkbox" id="mapa-vfr-a"> przestrzenie</label>
-      <label><input type="checkbox" id="mapa-vfr-p"> punkty</label>
-      <label><input type="checkbox" id="mapa-vfr-n"> VOR/NDB</label>
+    <span class="mapa-warstwy">
+      <button id="mapa-warstwy-btn" class="przycisk-mapa" type="button">☰ Warstwy</button>
+      <div id="mapa-warstwy-panel" hidden>
+        <label class="glowna"><input type="checkbox" data-w="a"> Strefy z AIP</label>
+        <div class="pod">
+          <label><input type="checkbox" data-w="ctr"> <i style="background:#d9363e"></i>CTR / ATZ / MATZ</label>
+          <label><input type="checkbox" data-w="tma"> <i style="background:#2a6fd6"></i>TMA / CTA</label>
+          <label><input type="checkbox" data-w="rpd"> <i style="background:#e03030"></i>Strefy P / R / D</label>
+          <label><input type="checkbox" data-w="tra"> <i style="background:#7a4bd1"></i>TRA / TSA</label>
+          <label><input type="checkbox" data-w="tmz"> <i style="background:#555"></i>TMZ / RMZ</label>
+          <label><input type="checkbox" data-w="inne"> <i style="background:#2e9e4f"></i>Inne (szybowce, sport…)</label>
+        </div>
+        <label class="glowna"><input type="checkbox" data-w="p"> Punkty VFR</label>
+        <label class="glowna"><input type="checkbox" data-w="n"> VOR / NDB</label>
+        <label class="glowna"><input type="checkbox" data-w="l"> Lotniska</label>
+        <label class="glowna"><input type="checkbox" data-w="s"> Sektory ATC (VATSIM/IVAO)</label>
+      </div>
       <span id="mapa-vfr-info" class="szary maly"></span></span>
     <input id="mapa-szukaj" type="search" placeholder="Skocz do lotniska (ICAO)" autocomplete="off" spellcheck="false">
     <span id="mapa-status" class="szary maly"></span>

@@ -28,7 +28,10 @@
 
   let mapa = null, podklad = null, wLotniska, wSektory, wStacje, wVfr;
   let VFR_IDX = null; const VFR_KAFLE = new Map();
-  const warstwyVfr = LS.get("mapa-vfr", { a: true, p: true, n: true });
+  const GRUPY_P = { ctr: [4, 36, 13, 14, 23, 24, 20], tma: [7, 26], rpd: [1, 2, 3, 17, 18], tra: [8, 9], tmz: [5, 6] };
+  const grupaP = (t) => Object.keys(GRUPY_P).find((g) => GRUPY_P[g].includes(t)) || "inne";
+  const warstwyVfr = Object.assign({ a: true, p: true, n: true, l: true, s: true, ctr: true, tma: true, rpd: true, tra: true, tmz: true, inne: true },
+    LS.get("mapa-warstwy", {}));
   let LOT = null, IDX = null, SEK = null;
   let widoczna = false;
   let stacje = [], siecWybor = LS.get("mapa-siec", "VATSIM"), czas = null, licznik = null, wybrane = null;
@@ -40,6 +43,7 @@
   function zbuduj() {
     if (mapa) return false;
     mapa = L.map("mapa", { zoomControl: true, worldCopyJump: true, preferCanvas: true }).setView(LS.get("mapa-widok", [52, 19, 6]).slice(0, 2), LS.get("mapa-widok", [52, 19, 6])[2]);
+    window.__mapaLeaflet = mapa;
     ustawPodklad(LS.get("mapa-podklad", "icao"));
     wVfr = L.layerGroup().addTo(mapa);
     wSektory = L.layerGroup().addTo(mapa);
@@ -47,10 +51,17 @@
     wStacje = L.layerGroup().addTo(mapa);
     mapa.createPane("etykiety").style.zIndex = 660;
     mapa.on("moveend", () => { const c = mapa.getCenter(); LS.set("mapa-widok", [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()]); rysujLotniska(); rysujVfr(); });
-    for (const k of ["a", "p", "n"]) {
-      const el = document.getElementById("mapa-vfr-" + k); el.checked = warstwyVfr[k];
-      el.onchange = () => { warstwyVfr[k] = el.checked; LS.set("mapa-vfr", warstwyVfr); rysujVfr(); };
-    }
+    const odswiezPola = () => document.querySelectorAll("#mapa-warstwy-panel input[data-w]").forEach((el) => {
+      el.checked = !!warstwyVfr[el.dataset.w]; if (GRUPY_P[el.dataset.w] || el.dataset.w === "inne") el.disabled = !warstwyVfr.a;
+    });
+    odswiezPola();
+    $("#mapa-warstwy-panel").addEventListener("change", (e) => {
+      const w = e.target.dataset.w; if (!w) return;
+      warstwyVfr[w] = e.target.checked; LS.set("mapa-warstwy", warstwyVfr); odswiezPola();
+      if (w === "l") rysujLotniska(); else if (w === "s") rysujSiec(); else rysujVfr();
+    });
+    $("#mapa-warstwy-btn").onclick = (e) => { e.stopPropagation(); $("#mapa-warstwy-panel").hidden = !$("#mapa-warstwy-panel").hidden; };
+    document.addEventListener("click", (e) => { if (!e.target.closest("#mapa-warstwy-panel, #mapa-warstwy-btn")) $("#mapa-warstwy-panel").hidden = true; });
     json(dane("data/mapa/vfr/indeks.json")).then((d) => { VFR_IDX = new Set(d.kafle); rysujVfr(); })
       .catch(() => { VFR_IDX = new Set(); $("#mapa-vfr-info").textContent = "warstwa VFR jeszcze niedostępna"; });
     $("#mapa-siec").value = siecWybor;
@@ -84,6 +95,7 @@
   function rysujLotniska() {
     if (!LOT || !mapa) return;
     wLotniska.clearLayers();
+    if (!warstwyVfr.l) return;
     const z = mapa.getZoom(), b = mapa.getBounds().pad(0.1);
     const maxTyp = z >= 10 ? 3 : z >= 8 ? 2 : z >= 6 ? 1 : 0;
     const widoczne = [];
@@ -148,7 +160,7 @@
     const etykiety = z >= 9;
     for (const d of dane_) {
       if (warstwyVfr.a) for (const a of d.a) {
-        if (byly.has(a.i) || POMIN_P.has(a.t)) continue;
+        if (byly.has(a.i) || POMIN_P.has(a.t) || !warstwyVfr[grupaP(a.t)]) continue;
         byly.add(a.i);
         const pol = L.polygon(a.x, { ...stylP(a.t), interactive: true });
         if (!bp.intersects(pol.getBounds())) continue;
@@ -239,6 +251,7 @@
 
   function rysujSiec() {
     wSektory.clearLayers(); wStacje.clearLayers();
+    if (!warstwyVfr.s) return;
     const fir = new Map(), app = new Map(), lot = new Map();
     for (const s of stacje) {
       if (s.r === "CTR" || s.r === "FSS") {
@@ -358,4 +371,74 @@
     ukryj() {
       widoczna = false; clearTimeout(licznik); licznik = null; document.body.classList.remove("widok-mapy"); $("#mapa-widok").hidden = true; },
   };
+})();
+
+// ------------------------------------------------------------ pozycja samolotu z symulatora (tylko w aplikacji)
+(() => {
+  if (!window.__TAURI__) return;
+  const $ = (s) => document.querySelector(s);
+  const SAMOLOT = (hdg, r = 34) => `<svg width="${r}" height="${r}" viewBox="0 0 40 40" style="transform:rotate(${hdg}deg)">
+    <path d="M20 2 L23 15 L37 22 L37 25 L23 21 L22.5 31 L27 34 L27 36.5 L20 34.5 L13 36.5 L13 34 L17.5 31 L17 21 L3 25 L3 22 L17 15 Z"
+      fill="#ff2fb3" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  const ikona = (hdg, r) => L.divIcon({ className: "samolot", html: SAMOLOT(hdg, r), iconSize: [r, r], iconAnchor: [r / 2, r / 2] });
+  const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
+  let sledz = LS.get("mapa-sledz", true), znacznik = null, mini = null, miniZnacznik = null, miniUkryta = LS.get("mini-ukryta", false);
+
+  // pasek mapy: stan połączenia + śledzenie
+  const pasek = document.querySelector(".mapa-pasek");
+  const box = document.createElement("span");
+  box.className = "mapa-xp";
+  box.innerHTML = `<button id="xp-stan" class="przycisk-mapa" type="button" title="Ustaw adres komputera z X-Plane">✈ X-Plane: czekam…</button>
+    <label title="Mapa podąża za samolotem"><input type="checkbox" id="xp-sledz"> śledź</label>`;
+  pasek.insertBefore(box, document.getElementById("mapa-szukaj"));
+  $("#xp-sledz").checked = sledz;
+  $("#xp-sledz").onchange = (e) => { sledz = e.target.checked; LS.set("mapa-sledz", sledz); };
+  $("#xp-stan").onclick = async () => {
+    const teraz = await window.KARTY_XPLANE();
+    const n = prompt("Adres IP komputera z X-Plane 12 (puste = ten komputer).\nW X-Plane włącz: Settings → Network → Accept incoming connections.", teraz || "");
+    if (n !== null) await window.KARTY_XPLANE(n);
+  };
+
+  function mapaGlowna() { const el = document.getElementById("mapa"); return el && el._leaflet_id ? window.__mapaLeaflet : null; }
+
+  // mini-mapa przy kartach
+  function zbudujMini() {
+    if (mini) return;
+    const w = document.createElement("div");
+    w.id = "mini"; w.innerHTML = `<div class="mini-pasek"><span id="mini-info"></span><button id="mini-x" class="ikona" title="Ukryj/pokaż mapę">▾</button></div><div id="mini-mapa"></div>`;
+    document.getElementById("podglad").appendChild(w);
+    mini = L.map("mini-mapa", { zoomControl: false, attributionControl: false }).setView([52, 20], 14);
+    if (window.maplibregl && L.maplibreGL) L.maplibreGL({ style: "styl-icao.json", interactive: false }).addTo(mini);
+    else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(mini);
+    $("#mini-x").onclick = () => { miniUkryta = !miniUkryta; LS.set("mini-ukryta", miniUkryta); w.classList.toggle("zwinieta", miniUkryta); setTimeout(() => mini.invalidateSize(), 50); };
+    w.classList.toggle("zwinieta", miniUkryta);
+  }
+
+  window.addEventListener("pozycja", (e) => {
+    const p = e.detail;
+    const st = $("#xp-stan");
+    if (!p) {
+      st.textContent = "✈ X-Plane: brak połączenia"; st.classList.remove("ok");
+      const m = mapaGlowna(); if (m && znacznik) { m.removeLayer(znacznik); znacznik = null; }
+      const w = document.getElementById("mini"); if (w) w.hidden = true;
+      return;
+    }
+    st.textContent = `✈ GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`; st.classList.add("ok");
+    const m = mapaGlowna();
+    if (m) {
+      if (!znacznik) znacznik = L.marker([p.lat, p.lon], { icon: ikona(p.hdg, 34), zIndexOffset: 2000, interactive: false }).addTo(m);
+      else { znacznik.setLatLng([p.lat, p.lon]); znacznik.setIcon(ikona(p.hdg, 34)); }
+      if (sledz && !document.getElementById("mapa-widok").hidden) m.panTo([p.lat, p.lon], { animate: false });
+    }
+    // przy otwartej karcie: mini-mapa z pozycją
+    if (document.body.classList.contains("karta") || !document.getElementById("pdf").hidden) {
+      zbudujMini();
+      const w = document.getElementById("mini"); w.hidden = false;
+      if (!miniZnacznik) miniZnacznik = L.marker([p.lat, p.lon], { icon: ikona(p.hdg, 28), interactive: false }).addTo(mini);
+      else { miniZnacznik.setLatLng([p.lat, p.lon]); miniZnacznik.setIcon(ikona(p.hdg, 28)); }
+      const z = p.gs > 250 ? 9 : p.gs > 120 ? 11 : p.gs > 40 ? 13 : 15;
+      mini.setView([p.lat, p.lon], z, { animate: false });
+      $("#mini-info").textContent = `GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`;
+    }
+  });
 })();

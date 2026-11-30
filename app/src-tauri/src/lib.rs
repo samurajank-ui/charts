@@ -66,6 +66,9 @@ struct Stan {
     /// czas ostatniego udanego sprawdzenia (sekundy od 1970)
     #[serde(default)]
     sprawdzono: u64,
+    /// adres komputera z X-Plane (pusty = ten komputer)
+    #[serde(default)]
+    xplane: String,
 }
 
 struct Apka {
@@ -374,6 +377,75 @@ async fn sprzataj(a: &Apka) {
     }
 }
 
+// ------------------------------------------------------------------ X-Plane 12: pozycja samolotu (UDP, RPOS)
+
+/// Prosi X-Plane o pakiety RPOS (10 na sekundę) i przekazuje pozycję do interfejsu jako zdarzenie "pozycja".
+/// X-Plane: Ustawienia → Sieć → "Accept incoming connections" (port 49000).
+async fn xplane(app: AppHandle, a: Arc<Apka>) {
+    use tokio::net::UdpSocket;
+    use tokio::time::Instant;
+    loop {
+        let sock = match UdpSocket::bind("0.0.0.0:0").await {
+            Ok(s) => s,
+            Err(_) => {
+                tokio::time::sleep(Duration::from_secs(10)).await;
+                continue;
+            }
+        };
+        let mut bufor = [0u8; 2048];
+        let mut ostatni_pakiet: Option<Instant> = None;
+        let mut ostatnia_prosba = Instant::now() - Duration::from_secs(60);
+        let mut polaczony = false;
+        loop {
+            let cisza = ostatni_pakiet.map(|t| t.elapsed() > Duration::from_secs(3)).unwrap_or(true);
+            if cisza && ostatnia_prosba.elapsed() > Duration::from_secs(3) {
+                let host = {
+                    let h = a.stan.lock().await.xplane.trim().to_string();
+                    if h.is_empty() { "127.0.0.1".to_string() } else { h }
+                };
+                let _ = sock.send_to(b"RPOS\x0010\x00", (host.as_str(), 49000)).await;
+                ostatnia_prosba = Instant::now();
+            }
+            match tokio::time::timeout(Duration::from_millis(1000), sock.recv_from(&mut bufor)).await {
+                Ok(Ok((n, _))) if n >= 69 && &bufor[..4] == b"RPOS" => {
+                    let d = &bufor[5..n];
+                    let f64_ = |i: usize| f64::from_le_bytes(d[i..i + 8].try_into().unwrap_or([0; 8]));
+                    let f32_ = |i: usize| f32::from_le_bytes(d[i..i + 4].try_into().unwrap_or([0; 4])) as f64;
+                    let (lon, lat, wys_m) = (f64_(0), f64_(8), f64_(16));
+                    let (agl_m, kurs) = (f32_(24), f32_(32));
+                    let (vx, vz) = (f32_(40), f32_(48));
+                    let gs = (vx * vx + vz * vz).sqrt() * 1.943_844;
+                    ostatni_pakiet = Some(Instant::now());
+                    polaczony = true;
+                    let _ = app.emit("pozycja", json!({
+                        "lat": lat, "lon": lon, "alt": (wys_m * 3.28084).round(), "agl": (agl_m * 3.28084).round(),
+                        "hdg": ((kurs % 360.0) + 360.0) % 360.0, "gs": gs.round(), "zrodlo": "X-Plane"
+                    }));
+                }
+                Ok(Err(_)) => break, // gniazdo zepsute – utwórz nowe
+                _ => {
+                    if polaczony && cisza {
+                        polaczony = false;
+                        let _ = app.emit("pozycja", Value::Null);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+async fn xplane_adres(a: State<'_, Arc<Apka>>, adres: Option<String>) -> Result<String, String> {
+    let mut s = a.stan.lock().await;
+    if let Some(n) = adres {
+        s.xplane = n.trim().to_string();
+        drop(s);
+        a.zapisz_stan().await;
+        return Ok(a.stan.lock().await.xplane.clone());
+    }
+    Ok(s.xplane.clone())
+}
+
 // ------------------------------------------------------------------ protokół karty://
 
 fn odpowiedz(kod: u16, typ: &str, tresc: Vec<u8>) -> http::Response<Vec<u8>> {
@@ -544,10 +616,11 @@ pub fn run() {
                 budzik: Notify::new(),
             });
             app.manage(a.clone());
-            tauri::async_runtime::spawn(petla(app.handle().clone(), a));
+            tauri::async_runtime::spawn(petla(app.handle().clone(), a.clone()));
+            tauri::async_runtime::spawn(xplane(app.handle().clone(), a));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz])
+        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres])
         .run(tauri::generate_context!())
         .expect("nie udało się uruchomić aplikacji");
 }

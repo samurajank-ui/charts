@@ -11,6 +11,14 @@
   };
   document.documentElement.classList.add("apka");
 
+  // pozycja samolotu z X-Plane (aplikacja nasłuchuje UDP) → zdarzenie "pozycja" w oknie
+  window.POZYCJA = null;
+  T.event.listen("pozycja", (ev) => {
+    window.POZYCJA = ev.payload;
+    window.dispatchEvent(new CustomEvent("pozycja", { detail: ev.payload }));
+  });
+  window.KARTY_XPLANE = (adres) => T.core.invoke("xplane_adres", { adres: adres ?? null });
+
   // linki zewnętrzne otwieraj w przeglądarce systemowej
   document.addEventListener("click", (e) => {
     const a = e.target.closest("a[target=_blank]");
