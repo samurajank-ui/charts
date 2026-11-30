@@ -1443,8 +1443,9 @@ def usun_duplikaty_wydan(wynik):
             ocena = []
             for k in lst:
                 d = _data_w_sciezce(k["u"])
-                ocena.append(((d is not None and d <= dzis), d or dt.date.min, k["u"]))
-            naj = max(ocena)[2]
+                przyszle = bool(re.search(r"(?i)[_/-](next|future|pending)[_/-]", k["u"]))   # Belgia: eAIP_Next = przyszłe wydanie
+                ocena.append(((d is not None and d <= dzis), not przyszle, d or dt.date.min, k["u"]))
+            naj = max(ocena)[3]
             wyrzuc |= {k["u"] for k in lst if k["u"] != naj}
         if wyrzuc:
             usun += len(wyrzuc)
