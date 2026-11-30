@@ -22,7 +22,7 @@
     ciemna: { n: "Ciemna", u: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", o: { maxZoom: 19, subdomains: "abcd",
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>' } },
   };
-  const KOLOR = { CTR: "#3d9bff", FSS: "#7c6cff", APP: "#ff9f43", DEP: "#ff9f43", TWR: "#ff5c5c", GND: "#8fd16a", DEL: "#3dd6d0", ATIS: "#ffd166" };
+  const KOLOR = { CTR: "#1767e6", FSS: "#6a4cf0", APP: "#f07c0c", DEP: "#f07c0c", TWR: "#ff5c5c", GND: "#8fd16a", DEL: "#3dd6d0", ATIS: "#ffd166" };
   const LITERA = { DEL: "D", GND: "G", TWR: "T", ATIS: "i" };
   const KOLEJ_ST = ["ATIS", "DEL", "GND", "TWR", "APP", "DEP", "CTR", "FSS"];
 
@@ -54,7 +54,14 @@
     wLotniska = L.layerGroup().addTo(mapa);
     wStacje = L.layerGroup().addTo(mapa);
     mapa.createPane("etykiety").style.zIndex = 660;
-    mapa.on("moveend", () => { const c = mapa.getCenter(); LS.set("mapa-widok", [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()]); rysujLotniska(); rysujVfr(); rysujPlyty(); });
+    let tPrzes = null;
+    mapa.on("moveend", () => {
+      clearTimeout(tPrzes);
+      tPrzes = setTimeout(() => {
+        const c = mapa.getCenter(); LS.set("mapa-widok", [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()]);
+        rysujLotniska(); rysujVfr(); rysujPlyty();
+      }, 80);
+    });
     const odswiezPola = () => document.querySelectorAll("#mapa-warstwy-panel input[data-w]").forEach((el) => {
       el.checked = !!warstwyVfr[el.dataset.w]; if (GRUPY_P[el.dataset.w] || el.dataset.w === "inne") el.disabled = !warstwyVfr.a;
     });
@@ -97,11 +104,17 @@
   }
   function status(t, blad) { const s = $("#mapa-status"); s.textContent = t; s.classList.toggle("zle", !!blad); }
 
+  // ------------------------------------------------------------ wydajność: na mapie zostają warstwy, które już są – dodajemy/usuwamy tylko różnice
+  function synchronizuj(grupa, obecne, chciane) {
+    for (const [k, l] of obecne) if (!chciane.has(k)) { grupa.removeLayer(l); obecne.delete(k); }
+    for (const [k, f] of chciane) if (!obecne.has(k)) { const l = f(); obecne.set(k, l); grupa.addLayer(l); }
+  }
+  const NA_MAPIE_LOT = new Map(), NA_MAPIE_VFR = new Map();
+
   // ------------------------------------------------------------ lotniska
   function rysujLotniska() {
     if (!LOT || !mapa) return;
-    wLotniska.clearLayers();
-    if (!warstwyVfr.l) return;
+    if (!warstwyVfr.l) { synchronizuj(wLotniska, NA_MAPIE_LOT, new Map()); return; }
     const z = mapa.getZoom(), b = mapa.getBounds().pad(0.1);
     const maxTyp = z >= 10 ? 3 : z >= 8 ? 2 : z >= 6 ? 1 : 0;
     const widoczne = [];
@@ -111,17 +124,19 @@
       widoczne.push(a);
       if (widoczne.length > 2500) break;
     }
-    const etykiety = widoczne.length <= 350;
-    for (const a of widoczne) {
-      const r = [7, 5.5, 4, 3][a[3]];
+    const etykiety = widoczne.length <= 300;
+    const chciane = new Map();
+    for (const a of widoczne) chciane.set(a[0] + (etykiety ? "|e" : ""), () => {
       const m = L.circleMarker([a[1], a[2]], {
-        radius: r, weight: 2, color: a[4] ? "#1f6fd1" : "#6b7785", fillColor: a[4] ? "#3d9bff" : "#c8d0d8", fillOpacity: 0.9,
-      }).addTo(wLotniska);
+        radius: [7, 5.5, 4, 3][a[3]], weight: 2, color: a[4] ? "#1f6fd1" : "#6b7785", fillColor: a[4] ? "#3d9bff" : "#c8d0d8", fillOpacity: 0.9,
+      });
       m.on("click", () => pokazLotnisko(a[0]));
       // na mapie tylko kod ICAO; pełna nazwa w dymku po najechaniu, gdy etykiet nie ma
       if (etykiety) m.bindTooltip(esc(a[0]), { permanent: true, direction: "right", className: "mapa-etykieta", offset: [6, 0] });
       else m.bindTooltip(`<b>${esc(a[0])}</b> ${esc(a[5])}${a[4] ? ` · ${a[4]} kart` : ""}`, { direction: "top" });
-    }
+      return m;
+    });
+    synchronizuj(wLotniska, NA_MAPIE_LOT, chciane);
   }
 
 
@@ -153,7 +168,7 @@
     const nr = ++vfrNr, z = mapa.getZoom(), b = mapa.getBounds();
     const info = $("#mapa-vfr-info");
     if (z < 6 || !(warstwyVfr.a || warstwyVfr.p || warstwyVfr.n)) {
-      wVfr.clearLayers(); info.textContent = z < 6 && VFR_IDX.size ? "przybliż, by zobaczyć warstwę VFR" : ""; return;
+      synchronizuj(wVfr, NA_MAPIE_VFR, new Map()); info.textContent = z < 6 && VFR_IDX.size ? "przybliż, by zobaczyć warstwę VFR" : ""; return;
     }
     const klucze = [];
     for (let la = Math.floor((b.getSouth() + 90) / 10) * 10 - 90; la <= b.getNorth(); la += 10)
@@ -161,31 +176,35 @@
         if (VFR_IDX.has(`${la}_${lo}`)) klucze.push(`${la}_${lo}`);
     const dane_ = await Promise.all(klucze.map(kafel));
     if (nr !== vfrNr) return;
-    wVfr.clearLayers(); info.textContent = "";
-    const bp = b.pad(0.2), byly = new Set();
+    info.textContent = "";
+    const bp = b.pad(0.2), chciane = new Map();
     const etykiety = z >= 9;
     for (const d of dane_) {
       if (warstwyVfr.a) for (const a of d.a) {
-        if (byly.has(a.i) || POMIN_P.has(a.t) || !warstwyVfr[grupaP(a.t)]) continue;
-        byly.add(a.i);
-        const pol = L.polygon(a.x, { ...stylP(a.t), interactive: true });
-        if (!bp.intersects(pol.getBounds())) continue;
-        pol.bindPopup(`<b>${esc(a.n)}</b><br>${esc(TYP_P[a.t] || "")}${KLASA[a.k] ? " · klasa " + KLASA[a.k] : ""}<br>${esc(a.d || "?")} – ${esc(a.g || "?")}`);
-        pol.addTo(wVfr);
+        if (chciane.has("a" + a.i) || POMIN_P.has(a.t) || !warstwyVfr[grupaP(a.t)]) continue;
+        if (!a.bb) a.bb = L.latLngBounds(a.x.flat(2));          // granice liczone raz na strefę
+        if (!bp.intersects(a.bb)) continue;
+        chciane.set("a" + a.i, () => L.polygon(a.x, { ...stylP(a.t), interactive: true, smoothFactor: 1.5 })
+          .bindPopup(`<b>${esc(a.n)}</b><br>${esc(TYP_P[a.t] || "")}${KLASA[a.k] ? " · klasa " + KLASA[a.k] : ""}<br>${esc(a.d || "?")} – ${esc(a.g || "?")}`));
       }
       if (warstwyVfr.p && z >= 8) for (const p of d.p) {
         if (!bp.contains([p[1], p[2]])) continue;
-        const ik = `<svg width="14" height="12" viewBox="0 0 14 12"><polygon points="7,1 13,11 1,11" fill="${p[3] ? "#1c5fb8" : "#fff"}" stroke="#1c5fb8" stroke-width="1.8"/></svg>`;
-        const m = L.marker([p[1], p[2]], { icon: L.divIcon({ className: "mapa-vrp", html: ik + (etykiety ? `<span>${esc(p[0])}</span>` : ""), iconSize: null, iconAnchor: [7, 6] }) });
-        m.bindPopup(`<b>${esc(p[0])}</b><br>Punkt VFR ${p[3] ? "obowiązkowy" : "na żądanie"}`).addTo(wVfr);
+        chciane.set(`p${p[0]}${p[1]}${p[2]}${etykiety ? "e" : ""}`, () => {
+          const ik = `<svg width="14" height="12" viewBox="0 0 14 12"><polygon points="7,1 13,11 1,11" fill="${p[3] ? "#1c5fb8" : "#fff"}" stroke="#1c5fb8" stroke-width="1.8"/></svg>`;
+          return L.marker([p[1], p[2]], { icon: L.divIcon({ className: "mapa-vrp", html: ik + (etykiety ? `<span>${esc(p[0])}</span>` : ""), iconSize: null, iconAnchor: [7, 6] }) })
+            .bindPopup(`<b>${esc(p[0])}</b><br>Punkt VFR ${p[3] ? "obowiązkowy" : "na żądanie"}`);
+        });
       }
       if (warstwyVfr.n && z >= 7) for (const n of d.n) {
         if (!bp.contains([n[4], n[5]])) continue;
-        const html = `<span class="mapa-navaid ${n[2] === 2 ? "ndb" : ""}">${esc(n[0])}${etykiety && n[3] ? ` <small>${esc(n[3])}</small>` : ""}</span>`;
-        L.marker([n[4], n[5]], { icon: L.divIcon({ className: "", html, iconSize: null, iconAnchor: [12, 8] }) })
-          .bindPopup(`<b>${esc(n[0])}</b> ${esc(n[1])}<br>${esc(POMOC[n[2]] || "")} ${esc(n[3])}`).addTo(wVfr);
+        chciane.set(`n${n[0]}${n[4]}${n[5]}${etykiety ? "e" : ""}`, () => {
+          const html = `<span class="mapa-navaid ${n[2] === 2 ? "ndb" : ""}">${esc(n[0])}${etykiety && n[3] ? ` <small>${esc(n[3])}</small>` : ""}</span>`;
+          return L.marker([n[4], n[5]], { icon: L.divIcon({ className: "", html, iconSize: null, iconAnchor: [12, 8] }) })
+            .bindPopup(`<b>${esc(n[0])}</b> ${esc(n[1])}<br>${esc(POMOC[n[2]] || "")} ${esc(n[3])}`);
+        });
       }
     }
+    synchronizuj(wVfr, NA_MAPIE_VFR, chciane);
   }
 
 
@@ -225,11 +244,11 @@
   }
   const etyk = (ll, tekst, klasa) => L.marker(ll, { interactive: false, pane: "etykiety",
     icon: L.divIcon({ className: "plyta-et " + klasa, html: `<span>${esc(tekst)}</span>`, iconSize: null }) });
-  let plytaNr = 0;
+  let plytaNr = 0, plytaKlucz = "";
   async function rysujPlyty() {
     if (!mapa) return;
     const nr = ++plytaNr, z = mapa.getZoom();
-    if (z < 13 || warstwyVfr.l === false) { wPlyta.clearLayers(); return; }
+    if (z < 13 || warstwyVfr.l === false) { wPlyta.clearLayers(); plytaKlucz = ""; return; }
     const b = mapa.getBounds();
     if (!LOT) return;
     // lotniska w widoku (najbliższe środkowi, najwyżej 3)
@@ -239,13 +258,17 @@
     const odl = (a) => ((a[1] - c.lat) * 111) ** 2 + ((a[2] - c.lng) * 111 * kos) ** 2;
     const wid = LOT.filter((a) => a[3] <= 2 && (odl(a) < 36 || b.contains([a[1], a[2]])))
       .sort((x, y) => odl(x) - odl(y)).slice(0, 3);
-    if (!wid.length) { wPlyta.clearLayers(); return; }
+    if (!wid.length) { wPlyta.clearLayers(); plytaKlucz = ""; return; }
     const info = $("#mapa-vfr-info");
     const brakuje = wid.filter((a) => !PLYTY.has(a[0]));
     if (brakuje.length) info.textContent = `Wczytywanie stanowisk ${brakuje.map((a) => a[0]).join(", ")}…`;
     const listy = await Promise.all(wid.map(lotniskoOsm));
     if (nr !== plytaNr) return;
     info.textContent = listy.some((x) => x === null) ? "Nie udało się pobrać stanowisk (serwer OpenStreetMap zajęty) – spróbuj za chwilę" : "";
+    // te same lotniska, to samo przybliżenie i podkład – nic do przerysowania (płynne przesuwanie)
+    const klucz = wid.map((a) => a[0] + (PLYTY.get(a[0]) ? "+" : "")).join(",") + "|" + z + "|" + LS.get("mapa-podklad", "icao") + "|" + listy.map((x) => (x ? x.length : -1)).join(",");
+    if (klucz === plytaKlucz) return;
+    plytaKlucz = klucz;
     wPlyta.clearLayers();
     const byly = new Set(), bp = b.pad(0.3);
     const el = listy.filter(Boolean).flat().filter((e) => !byly.has(e.type + e.id) && byly.add(e.type + e.id));
@@ -277,7 +300,6 @@
           }
           L.polyline(g, { color: "#f2c200", weight: 1.4, interactive: false }).addTo(wPlyta);
         } else if (a === "parking_position" || a === "stand") {
-          L.polyline(g, { color: "#d0109a", weight: z >= 17 ? 1.8 : 1.2, opacity: 0.9, interactive: false }).addTo(wPlyta);
           if (ref) {
             const st = stanowiska.get(ref) || stanowiska.set(ref, { konce: [], srodki: [] }).get(ref);
             if (zamk) st.srodki.push([g.reduce((x, q) => x + q[0], 0) / g.length, g.reduce((x, q) => x + q[1], 0) / g.length]);
@@ -289,7 +311,6 @@
         }
       } else if (e.type === "node" && bp.contains([e.lat, e.lon])) {
         if (a === "parking_position" || a === "stand") {
-          L.circleMarker([e.lat, e.lon], { radius: 3, color: "#d0109a", weight: 1.5, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(wPlyta);
           if (ref) (stanowiska.get(ref) || stanowiska.set(ref, { konce: [], srodki: [] }).get(ref)).wezel = [e.lat, e.lon];
         } else if (a === "holding_position") {
           L.circleMarker([e.lat, e.lon], { radius: 3, color: "#e02020", weight: 2, fillOpacity: 1, interactive: false }).addTo(wPlyta);
@@ -299,12 +320,18 @@
       }
     }
     // jeden numer na stanowisko, w miejscu postoju: punkt stanowiska z OSM, środek obrysu albo koniec linii dojazdu dalej od drogi kołowania
-    if (z >= 17) {
+    if (z >= 16) {
+      const zajete = [];
+      const wolne = (ll) => {
+        const p = mapa.latLngToContainerPoint(ll);
+        if (zajete.some((q) => Math.abs(q.x - p.x) < 24 && Math.abs(q.y - p.y) < 14)) return false;
+        zajete.push(p); return true;
+      };
       const odlTw = (q) => tw.length ? Math.min(...tw.map((c) => (c[0] - q[0]) ** 2 + ((c[1] - q[1]) * 0.64) ** 2)) : 0;
       for (const [ref, st] of stanowiska) {
         let cel = st.wezel || st.srodki[0];
         if (!cel && st.konce.length) cel = st.konce.reduce((best, q) => (odlTw(q) > odlTw(best) ? q : best), st.konce[0]);
-        if (cel) etykiety.push(etyk(cel, ref, "st"));
+        if (cel && wolne(cel)) etykiety.push(etyk(cel, ref, "st"));
       }
     }
     for (const m of etykiety.slice(0, 800)) m.addTo(wPlyta);
@@ -396,8 +423,9 @@
     for (const [id, v] of fir) {
       const kol = v.st.some((s) => s.r === "CTR") ? KOLOR.CTR : KOLOR.FSS;
       let warstwa;
-      if (id.startsWith("@")) warstwa = L.circle(v.p, { radius: 250000, color: kol, weight: 1.5, fillOpacity: 0.06, dashArray: "6 4" });
-      else warstwa = L.polygon(SEK.fir[id].g, { color: kol, weight: 1.5, fillOpacity: 0.07 });
+      const ks = { radius: 250000, color: "#fff", weight: 6, opacity: 0.85, fill: false, interactive: false };
+      if (id.startsWith("@")) { L.circle(v.p, ks).addTo(wSektory); warstwa = L.circle(v.p, { radius: 250000, color: kol, weight: 2.8, fillColor: kol, fillOpacity: 0.13, dashArray: "8 5" }); }
+      else { L.polygon(SEK.fir[id].g, ks).addTo(wSektory); warstwa = L.polygon(SEK.fir[id].g, { color: kol, weight: 2.8, fillColor: kol, fillOpacity: 0.13 }); }
       warstwa.bindPopup(`<div class="mapa-popup">${opisStacji(v.st)}${v.st.map(tekstStacji).join("")}</div>`, { maxWidth: 380 }).addTo(wSektory);
       const l = id.startsWith("@") ? v.p : SEK.fir[id].l;
       if (l) L.marker(l, { pane: "etykiety", interactive: false, icon: L.divIcon({ className: "mapa-sektor-et", html: `<span style="border-color:${kol}">${esc([...new Set(v.st.map((s) => s.cs))].join(" · "))}</span>`, iconSize: null }) }).addTo(wSektory);
@@ -405,8 +433,9 @@
     for (const [k, v] of app) {
       const a = IDX && IDX.get(lotniskoZnaku(v.st[0].cs));
       let w;
-      if (v.t) w = L.polygon(v.t.g, { color: KOLOR.APP, weight: 1.5, fillOpacity: 0.1 });
-      else if (a) w = L.circle([a[1], a[2]], { radius: 55000, color: KOLOR.APP, weight: 1.5, fillOpacity: 0.1 });
+      const ks = { color: "#fff", weight: 6, opacity: 0.85, fill: false, interactive: false };
+      if (v.t) { L.polygon(v.t.g, ks).addTo(wSektory); w = L.polygon(v.t.g, { color: KOLOR.APP, weight: 2.8, fillColor: KOLOR.APP, fillOpacity: 0.18 }); }
+      else if (a) { L.circle([a[1], a[2]], { ...ks, radius: 55000 }).addTo(wSektory); w = L.circle([a[1], a[2]], { radius: 55000, color: KOLOR.APP, weight: 2.8, fillColor: KOLOR.APP, fillOpacity: 0.18 }); }
       else continue;
       w.bindPopup(`<div class="mapa-popup">${opisStacji(v.st)}${v.st.map(tekstStacji).join("")}</div>`, { maxWidth: 380 }).addTo(wSektory);
     }

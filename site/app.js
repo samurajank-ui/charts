@@ -296,12 +296,14 @@ async function trasa() {
 window.addEventListener("hashchange", trasa);
 
 (async () => {
-  AIP = await json("aip-linki.json").catch(() => ({}));
+  // linki do AIP potrzebne tylko przy lotniskach bez kart – nie blokują startu
+  json("aip-linki.json").then((d) => { AIP = d; if (apt && apt.brak) rysujListe(); }).catch(() => {});
   json("data/status.json").then((s) => {
     const ok = s.zrodla.filter((z) => z.ok).length;
     $("#zrodla").innerHTML = `<li class="zr-suma"><b>${ok}</b> z ${s.zrodla.length} źródeł działa · aktualizacja ${esc(s.zbudowano)}</li>` +
       s.zrodla.map((z) => `<li><i class="dot ${z.ok ? "ok" : "zle"}"></i><span class="zr-n">${esc(z.nazwa)}</span>
       <span class="zr-d">${z.ok ? `${z.lotnisk} lotn. · ${esc(z.cykl)}` : "niedostępne"}</span></li>`).join("");
   }).catch(() => {});
-  trasa();
+  // dopiero po wczytaniu wszystkich skryptów (mapa.js, plan.js) – inaczej #mapa / #loty przy starcie pokazywały ekran startowy
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", trasa); else trasa();
 })();
