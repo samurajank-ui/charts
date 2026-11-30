@@ -82,7 +82,7 @@
     });
     $("#mapa-szukaj").addEventListener("input", (e) => e.target.classList.remove("zle"));
     Promise.all([
-      json(dane("data/mapa/lotniska.json")).then((d) => { LOT = d; IDX = new Map(d.map((a) => [a[0], a])); rysujLotniska();
+      json(dane("data/mapa/lotniska.json")).then((d) => { LOT = d; IDX = new Map(d.map((a) => [a[0], a])); rysujLotniska(); rysujPlyty();
         if (czekaIcao && IDX.get(czekaIcao)) { const a = IDX.get(czekaIcao); mapa.setView([a[1], a[2]], 12); pokazLotnisko(czekaIcao); } czekaIcao = null; }),
       json(dane("data/mapa/sektory.json")).then((d) => { SEK = d; }),
     ]).catch((e) => status("Nie udało się wczytać danych mapy (" + e.message + ")", true)).finally(() => odswiezSiec());
@@ -191,24 +191,37 @@
 
   // ------------------------------------------------------------ szczegóły lotniska z OpenStreetMap (od przybliżenia 14):
   // płyty, budynki terminali, pasy z oznaczeniami, drogi kołowania z nazwami, stanowiska postojowe, bramki, linie oczekiwania
-  const PLYTY = new Map();   // komórka 0.05° -> Promise<elements>
-  const KOM = 0.05;
+  // Overpass pozwala na ~2 zapytania naraz z jednego adresu – pobieramy po jednym lotnisku, po kolei, z ponowieniem i serwerem zapasowym
+  const PLYTY = new Map();   // ICAO -> Promise<elements>
+  const SERWERY = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
   function zapytanie(s, w, n, e) {
     const b = `(${s},${w},${n},${e})`;
-    return "[out:json][timeout:25];(" +
+    return "[out:json][timeout:40];(" +
       `way["aeroway"~"^(runway|taxiway|taxilane|apron|terminal|parking_position|stand)$"]${b};` +
       `node["aeroway"~"^(parking_position|gate|holding_position|stand)$"]${b};` +
       `way["aeroway"="holding_position"]${b};` +
       ");out geom;";
   }
-  function komorka(la, lo) {
-    const k = `${Math.floor(la / KOM)}_${Math.floor(lo / KOM)}`;
-    if (!PLYTY.has(k)) {
-      const s = Math.floor(la / KOM) * KOM, w = Math.floor(lo / KOM) * KOM;
-      const u = "https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(zapytanie(s.toFixed(3), w.toFixed(3), (s + KOM).toFixed(3), (w + KOM).toFixed(3)));
-      PLYTY.set(k, json(siec(u)).then((d) => d.elements || []).catch(() => { PLYTY.delete(k); return []; }));
+  let kolejka = Promise.resolve();
+  const czekaj = (ms) => new Promise((r) => setTimeout(r, ms));
+  function lotniskoOsm(a) {
+    if (!PLYTY.has(a[0])) {
+      const dLa = a[3] === 0 ? 0.045 : 0.03, dLo = dLa / Math.max(0.3, Math.cos(a[1] * Math.PI / 180));
+      const q = encodeURIComponent(zapytanie((a[1] - dLa).toFixed(4), (a[2] - dLo).toFixed(4), (a[1] + dLa).toFixed(4), (a[2] + dLo).toFixed(4)));
+      const zad = kolejka.then(async () => {
+        for (let proba = 0; proba < 4; proba++) {
+          try {
+            const r = await fetch(siec(`${SERWERY[proba % 2]}?data=${q}`), { cache: "no-store" });
+            if (r.ok) return (await r.json()).elements || [];
+          } catch { /* ponów */ }
+          await czekaj(1500 * (proba + 1));
+        }
+        throw new Error("Overpass niedostępny");
+      });
+      kolejka = zad.catch(() => {});
+      PLYTY.set(a[0], zad.catch(() => { PLYTY.delete(a[0]); return null; }));
     }
-    return PLYTY.get(k);
+    return PLYTY.get(a[0]);
   }
   const etyk = (ll, tekst, klasa) => L.marker(ll, { interactive: false, pane: "etykiety",
     icon: L.divIcon({ className: "plyta-et " + klasa, html: `<span>${esc(tekst)}</span>`, iconSize: null }) });
@@ -216,17 +229,23 @@
   async function rysujPlyty() {
     if (!mapa) return;
     const nr = ++plytaNr, z = mapa.getZoom();
-    if (z < 14 || warstwyVfr.l === false) { wPlyta.clearLayers(); return; }
+    if (z < 13 || warstwyVfr.l === false) { wPlyta.clearLayers(); return; }
     const b = mapa.getBounds();
-    const kom = [];
-    for (let la = Math.floor(b.getSouth() / KOM) * KOM; la < b.getNorth(); la += KOM)
-      for (let lo = Math.floor(b.getWest() / KOM) * KOM; lo < b.getEast(); lo += KOM) kom.push([la + KOM / 2, lo + KOM / 2]);
-    if (kom.length > 12) return;
-    const listy = await Promise.all(kom.map(([la, lo]) => komorka(la, lo)));
+    if (!LOT) return;
+    // lotniska w widoku (najbliższe środkowi, najwyżej 3)
+    const c = mapa.getCenter();
+    const wid = LOT.filter((a) => a[3] <= 2 && b.pad(0.2).contains([a[1], a[2]]))
+      .sort((x, y) => ((x[1] - c.lat) ** 2 + (x[2] - c.lng) ** 2) - ((y[1] - c.lat) ** 2 + (y[2] - c.lng) ** 2)).slice(0, 3);
+    if (!wid.length) { wPlyta.clearLayers(); return; }
+    const info = $("#mapa-vfr-info");
+    const brakuje = wid.filter((a) => !PLYTY.has(a[0]));
+    if (brakuje.length) info.textContent = `Wczytywanie stanowisk ${brakuje.map((a) => a[0]).join(", ")}…`;
+    const listy = await Promise.all(wid.map(lotniskoOsm));
     if (nr !== plytaNr) return;
+    info.textContent = listy.some((x) => x === null) ? "Nie udało się pobrać stanowisk (serwer OpenStreetMap zajęty) – spróbuj za chwilę" : "";
     wPlyta.clearLayers();
     const byly = new Set(), bp = b.pad(0.3);
-    const el = listy.flat().filter((e) => !byly.has(e.type + e.id) && byly.add(e.type + e.id));
+    const el = listy.filter(Boolean).flat().filter((e) => !byly.has(e.type + e.id) && byly.add(e.type + e.id));
     const linia = (e) => (e.geometry || []).map((p) => [p.lat, p.lon]);
     const kolejnosc = { apron: 0, terminal: 1, runway: 2, taxiway: 3, taxilane: 3, parking_position: 4, stand: 4, holding_position: 5, gate: 6 };
     el.sort((a, c) => (kolejnosc[a.tags.aeroway] ?? 9) - (kolejnosc[c.tags.aeroway] ?? 9));
