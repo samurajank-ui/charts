@@ -32,6 +32,7 @@ _GND = [
     (r"\bAERODROME\b(?:(?!OBSTACLE|AREA|APPROACH|DEPARTURE|ARRIVAL|MINIMUM|TERRAIN|VISUAL|PARKING|MOVEMENT|NOISE|HELI)[\s\S]){0,90}?CHART\s*[-–]\s*ICAO", "Aerodrome Chart"),
     (r"\bPARKING\b(?:(?!OBSTACLE|AREA|APPROACH|DEPARTURE|ARRIVAL|MINIMUM|TERRAIN|VISUAL)[\s\S]){0,90}?CHART\s*[-–]\s*ICAO", "Parking/Docking Chart"),
     (r"GROUND\s+MOVEMENT[\s\S]{0,90}?CHART", "Ground Movement Chart"),
+    (r"(?:AIRFIELD\s+|AERODROME\s+)*GROUND\s+LIGHT(?:S|ING)\s+CHART|\bAGL\s+CHART", "Aerodrome Ground Lights Chart"),
 ]
 _ID = r"(?:[A-Z]?\d{1,3}[A-Z]?|[A-Z])"
 _REF = [
