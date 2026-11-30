@@ -355,3 +355,40 @@ input[type="checkbox"]:disabled { opacity: .4; }
   #mapa-panel { position: absolute; right: 0; top: 0; bottom: 0; width: 100%; max-width: none; }
   .grupa-pole input { width: 140px; }
 }
+
+/* plan lotu (SimBrief) */
+.plan-lotu { position: relative; }
+#plan-panel { position: absolute; top: 42px; left: 0; z-index: 1100; width: 390px; padding: 14px; background: rgba(22,32,44,.98); backdrop-filter: blur(14px);
+  border: 1px solid var(--linia2); border-radius: 12px; box-shadow: var(--cien); display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 140px); overflow: auto; }
+.pl-pobierz { display: flex; gap: 8px; }
+.pl-pobierz input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--linia2); background: rgba(0,0,0,.22); color: var(--tekst); outline: none; }
+.pl-pobierz input:focus { border-color: var(--akcent); box-shadow: 0 0 0 3px var(--akcent-tlo); }
+.plan-info { font-size: 12px; color: var(--szary); }
+.plan-info.ok { color: var(--ok); } .plan-info.zle { color: var(--zle); }
+.pl-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.pl-lista li[data-id] { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 10px; border: 1px solid var(--linia); background: var(--panel2); cursor: pointer; transition: all .15s; }
+.pl-lista li[data-id]:hover { border-color: var(--linia2); }
+.pl-lista li.akt { border-color: rgba(212,17,154,.6); background: rgba(212,17,154,.1); }
+.pl-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pl-t b { font: 700 13.5px var(--mono); } .pl-t b span { color: var(--szary); font-weight: 400; }
+.pl-t > span { font-size: 11.5px; color: var(--szary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-pusto { font-size: 12.5px; color: var(--szary); padding: 10px; border: 1px dashed var(--linia2); border-radius: 10px; }
+.pl-loty { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pl-lot { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--linia); color: var(--tekst); transition: all .15s; }
+.pl-lot:hover { border-color: rgba(78,166,255,.5); background: var(--akcent-tlo); }
+.pl-lot small { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--szary); }
+.pl-lot b { font: 700 15px var(--mono); } .pl-lot span { font-size: 11px; color: var(--szary); }
+.pl-dane { display: flex; flex-wrap: wrap; gap: 5px; }
+.pl-dane .pill:empty { display: none; }
+.pl-trasa { max-height: 120px; overflow: auto; font-size: 11.5px; }
+.pl-akcje { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-akcje label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--tekst2); }
+/* trasa na mapie */
+.pl-pkt { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.pl-pkt i { width: 9px; height: 9px; background: #fff; border: 2px solid #d4119a; transform: rotate(45deg); flex: none; }
+.pl-pkt span { font: 700 11px var(--mono); color: #6b0a4e; background: rgba(255,255,255,.9); padding: 0 3px; border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.pl-pkt.ss i { width: 7px; height: 7px; }
+.pl-pkt.ss span { font-size: 10px; opacity: .85; }
+.pl-pkt.toc i { border-radius: 50%; transform: none; background: #d4119a; }
+.pl-apt span { display: inline-block; transform: translate(-50%, -140%); font: 800 12.5px var(--mono); color: #fff; background: #d4119a; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.pl-bez-nazw .pl-pkt span { display: none; }
