@@ -290,8 +290,11 @@ input[type="checkbox"]:disabled { opacity: .4; }
 .mapa-karta { display: flex; align-items: center; padding: 9px 12px; margin: 5px 0; border: 1px solid var(--linia); border-radius: 9px;
   background: var(--panel2); color: var(--tekst); font-size: 13px; font-weight: 500; transition: all .15s; }
 .mapa-karta:hover { border-color: rgba(78,166,255,.5); background: var(--akcent-tlo); }
-.mapa-popup { max-height: 320px; overflow: auto; font-size: 13px; }
-.mapa-popup .mapa-tekst { background: #f3f5f7; border-color: #d5dbe1; color: #111; }
+.mapa-popup { max-height: 360px; overflow: auto; font-size: 13px; width: 100%; }
+.popup-atc .leaflet-popup-content { width: auto !important; min-width: 320px; margin: 12px 14px; }
+.mapa-popup .mapa-st { margin-top: 6px; }
+.mapa-popup .mapa-st:first-child { margin-top: 0; }
+.mapa-popup .mapa-tekst { background: #f3f5f7; border-color: #d5dbe1; color: #111; word-break: normal; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 12px; }
 
 /* Leaflet w ciemnym motywie */
 .leaflet-container { font-family: "Inter", system-ui, sans-serif; }
@@ -472,3 +475,4 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 #auto-komunikat.widac { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #auto-komunikat b { color: #ffd0ee; margin-right: 6px; }
 .offline-pakiet { padding: 8px 10px; margin-bottom: 8px; border-radius: 9px; background: rgba(0,0,0,.18); border: 1px solid var(--linia); line-height: 1.6; }
+.mapa-popup-st + .mapa-popup-st { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e3e7eb; }

@@ -458,7 +458,7 @@
       const ks = { radius: 250000, color: "#fff", weight: 6, opacity: 0.85, fill: false, interactive: false };
       if (id.startsWith("@")) { L.circle(v.p, ks).addTo(wSektory); warstwa = L.circle(v.p, { radius: 250000, color: kol, weight: 2.8, fillColor: kol, fillOpacity: 0.13, dashArray: "8 5" }); }
       else { L.polygon(SEK.fir[id].g, ks).addTo(wSektory); warstwa = L.polygon(SEK.fir[id].g, { color: kol, weight: 2.8, fillColor: kol, fillOpacity: 0.13 }); }
-      warstwa.bindPopup(`<div class="mapa-popup">${opisStacji(v.st)}${v.st.map(tekstStacji).join("")}</div>`, { maxWidth: 380 }).addTo(wSektory);
+      warstwa.bindPopup(`<div class="mapa-popup">${v.st.map((st) => `<div class="mapa-popup-st">${opisStacji([st])}${tekstStacji(st)}</div>`).join("")}</div>`, { minWidth: 340, maxWidth: 460, className: "popup-atc" }).addTo(wSektory);
       const l = id.startsWith("@") ? v.p : SEK.fir[id].l;
       if (l) L.marker(l, { pane: "etykiety", interactive: false, icon: L.divIcon({ className: "mapa-sektor-et", html: `<span style="border-color:${kol}">${esc([...new Set(v.st.map((s) => s.cs))].join(" · "))}</span>`, iconSize: null }) }).addTo(wSektory);
     }
@@ -469,7 +469,7 @@
       if (v.t) { L.polygon(v.t.g, ks).addTo(wSektory); w = L.polygon(v.t.g, { color: KOLOR.APP, weight: 2.8, fillColor: KOLOR.APP, fillOpacity: 0.18 }); }
       else if (a) { L.circle([a[1], a[2]], { ...ks, radius: 55000 }).addTo(wSektory); w = L.circle([a[1], a[2]], { radius: 55000, color: KOLOR.APP, weight: 2.8, fillColor: KOLOR.APP, fillOpacity: 0.18 }); }
       else continue;
-      w.bindPopup(`<div class="mapa-popup">${opisStacji(v.st)}${v.st.map(tekstStacji).join("")}</div>`, { maxWidth: 380 }).addTo(wSektory);
+      w.bindPopup(`<div class="mapa-popup">${v.st.map((st) => `<div class="mapa-popup-st">${opisStacji([st])}${tekstStacji(st)}</div>`).join("")}</div>`, { minWidth: 340, maxWidth: 460, className: "popup-atc" }).addTo(wSektory);
     }
     for (const [icao, lista] of lot) {
       const a = IDX.get(icao); if (!a) continue;
