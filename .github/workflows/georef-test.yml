@@ -7,6 +7,10 @@ on:
         description: "Kody ICAO oddzielone spacją"
         required: true
         default: "EPKK EPWA EDDF LOWW LKPR EGLL LFPG LEMD EHAM KJFK"
+      debug:
+        description: "Wypisz teksty z kart bez wyniku (tak/nie)"
+        required: false
+        default: "nie"
 
 jobs:
   test:
@@ -18,3 +22,5 @@ jobs:
           node-version: 22
       - run: npm install --no-save pdfjs-dist@3.11.174
       - run: node scripts/georef_test.cjs ${{ inputs.lotniska }}
+        env:
+          DEBUG: ${{ inputs.debug == 'tak' && '1' || '' }}

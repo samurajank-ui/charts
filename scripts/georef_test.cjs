@@ -22,7 +22,16 @@ const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131
           const doc = await pdfjs.getDocument({ data: b, verbosity: 0 }).promise;
           const page = await doc.getPage(1); const vp = page.getViewport({ scale: 1 });
           const g = Georef.z_tekstu((await page.getTextContent()).items, vp);
-          if (!g) wynik = "BRAK";
+          if (!g) {
+            const tc = await page.getTextContent();
+            const obs = Georef.obserwacje(tc.items, vp);
+            const ile = obs.reduce((a, o) => (a[o.typ] = (a[o.typ] || 0) + 1, a), {});
+            wynik = "BRAK " + JSON.stringify(ile);
+            if (process.env.DEBUG) {
+              const t = tc.items.map((i) => i.str).filter((x) => /\d/.test(x) && /[°NSEW'"]/.test(x)).slice(0, 25);
+              wynik += "\n      teksty: " + JSON.stringify(t).slice(0, 900);
+            }
+          }
           else {
             const a = arp.get(icao); const p = a ? Georef.naKarte(g, a[0], a[1]) : null;
             const wew = p && p.x > 0 && p.y > 0 && p.x < vp.width && p.y < vp.height;
