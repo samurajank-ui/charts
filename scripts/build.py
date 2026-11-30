@@ -972,6 +972,74 @@ def zrodlo_dk(cfg, limit=None):
     return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
 
 
+_BR_TYP = {"SID": "SID", "STAR": "STAR", "IAC": "APP", "ADC": "GND", "AGMC": "GND", "PDC": "GND", "GMC": "GND"}
+_BR_OPIS = {"ADC": "Aerodrome Chart", "AGMC": "Aerodrome Ground Movement Chart", "PDC": "Aircraft Parking/Docking Chart",
+            "AOC": "Aerodrome Obstacle Chart", "ARC": "Area Chart", "ATCSMAC": "ATC Surveillance Minimum Altitude Chart",
+            "PATC": "Precision Approach Terrain Chart", "VAC": "Visual Approach Chart", "LC": "Landing Chart"}
+
+
+def zrodlo_br(cfg, limit=None):
+    """Brazylia: eAIP odsyła po karty do AISWEB (?i=cartas&codigo=ICAO) – tabela:
+    ICAO | typ (ADC/IAC/SID/STAR...) | nazwa | AMDT | data | Ostensivo | link download/?arquivo=..."""
+    baza = cfg.get("start", "https://aisweb.decea.mil.br/?i=cartas")
+    r = get(baza, timeout=90)
+    log("  start ->", r.status_code, len(r.text), "B")
+    kody = sorted(set(re.findall(r"""<option[^>]*value=["']?(S[BDINSW][A-Z0-9]{2})["'\s>]""", r.text)))
+    kody = set(kody) | set(re.findall(r"<td>\s*(S[BDINSW][A-Z0-9]{2})\s*</td>", r.text))
+    if len(kody) < 60:      # lista wyboru niedostępna – lotniska z kodem IATA z bazy OurAirports
+        kody |= {i for i, l in lista_lotnisk().items() if l.get("kraj") == "BR" and l.get("iata")}
+    kody = sorted(kody)
+    log(f"    kodów ICAO do sprawdzenia: {len(kody)}")
+    if limit:
+        kody = kody[:limit]
+    dzis = dt.date.today().isoformat()
+
+    def jedno(icao):
+        try:
+            rr = get(f"https://aisweb.decea.mil.br/?i=cartas&codigo={icao}", timeout=60)
+        except Exception:  # noqa: BLE001
+            return icao, []
+        karty, byly = [], set()
+        for tr in BeautifulSoup(rr.content, "lxml").find_all("tr"):
+            tds = tr.find_all("td")
+            a = tr.find("a", href=re.compile(r"download/\?arquivo="))
+            if len(tds) < 6 or not a:
+                continue
+            tx = [_czysc(td.get_text(" ", strip=True)) for td in tds]
+            if tx[1] != icao:
+                continue
+            typ, nazwa, data = tx[2].upper(), tx[3], tx[5]
+            if re.match(r"\d{4}-\d\d-\d\d$", data) and data > dzis:
+                continue
+            u = a["href"].replace("&amp;", "&")
+            if u in byly:
+                continue
+            byly.add(u)
+            opis = _czysc(re.sub(rf"^\s*{icao}\s*", "", nazwa)) or typ
+            if opis.upper() == typ and typ in _BR_OPIS:
+                opis = _BR_OPIS[typ]
+            kat = _BR_TYP.get(typ) or kategoria(f"{typ} {opis}")
+            k = {"n": ladna_nazwa(opis, kat), "o": f"{typ} {nazwa}", "c": kat, "r": pasy(opis), "k": tx[4], "u": u}
+            if kat in ("SID", "STAR"):
+                p_ = z_tekstu(opis)
+                if p_:
+                    k["p"] = p_
+            karty.append(k)
+        return icao, karty
+
+    lotniska = {}
+    with ThreadPoolExecutor(6) as ex:
+        for icao, karty in ex.map(jedno, kody):
+            if karty:
+                karty.sort(key=lambda k: (KOLEJNOSC.index(k["c"]), k["n"]))
+                lotniska[icao] = {"icao": icao, "nazwa": "", "miasto": "", "kraj": cfg["kraj"], "karty": karty}
+    log(f"    lotnisk: {len(lotniska)} z {len(kody)}, kart: {sum(len(l['karty']) for l in lotniska.values())}")
+    if not lotniska:
+        raise RuntimeError("AISWEB BR: 0 kart")
+    d0 = airac(dt.date.today())[0]
+    return {"cykl": airac(d0)[1], "od": d0.isoformat(), "lotniska": lotniska}
+
+
 def zrodlo_uz(cfg, limit=None):
     """Uzbekistan: uzaeronavigation.com/ais – drzewo AIP, karta to <a onclick="FileView('/media/file/...pdf')">tytuł</a>,
     ICAO w nazwie pliku (np. 10_utst16_17_18_19.pdf)."""
@@ -1381,6 +1449,8 @@ def main():
                 wynik = zrodlo_vac_fr(z, a.limit)
             elif z.get("typ") == "ec":
                 wynik = zrodlo_ec(z, a.limit)
+            elif z.get("typ") == "br":
+                wynik = zrodlo_br(z, a.limit)
             elif z.get("typ") == "dk":
                 wynik = zrodlo_dk(z, a.limit)
             elif z.get("typ") == "uz":
