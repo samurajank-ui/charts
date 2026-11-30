@@ -502,7 +502,7 @@ async fn obsluz(a: &Apka, req: http::Request<Vec<u8>>) -> http::Response<Vec<u8>
     if sciezka == "siec" {
         let u = parametry.get("u").cloned().unwrap_or_default();
         let host = u.strip_prefix("https://").and_then(|r| r.split(['/', '?']).next()).unwrap_or("");
-        const DOZWOLONE: [&str; 4] = ["data.vatsim.net", "metar.vatsim.net", "api.ivao.aero", "aviationweather.gov"];
+        const DOZWOLONE: [&str; 5] = ["data.vatsim.net", "metar.vatsim.net", "api.ivao.aero", "aviationweather.gov", "overpass-api.de"];
         if !DOZWOLONE.contains(&host) {
             return odpowiedz(403, "text/plain", b"niedozwolony adres".to_vec());
         }

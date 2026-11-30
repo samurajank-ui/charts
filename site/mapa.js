@@ -26,6 +26,7 @@
   const LITERA = { DEL: "D", GND: "G", TWR: "T", ATIS: "i" };
   const KOLEJ_ST = ["ATIS", "DEL", "GND", "TWR", "APP", "DEP", "CTR", "FSS"];
 
+  let wPlyta = null;
   let mapa = null, podklad = null, wLotniska, wSektory, wStacje, wVfr;
   let VFR_IDX = null; const VFR_KAFLE = new Map();
   const GRUPY_P = { ctr: [4, 36, 13, 14, 23, 24, 20], tma: [7, 26], rpd: [1, 2, 3, 17, 18], tra: [8, 9], tmz: [5, 6] };
@@ -45,12 +46,13 @@
     mapa = L.map("mapa", { zoomControl: true, worldCopyJump: true, preferCanvas: true }).setView(LS.get("mapa-widok", [52, 19, 6]).slice(0, 2), LS.get("mapa-widok", [52, 19, 6])[2]);
     window.__mapaLeaflet = mapa;
     ustawPodklad(LS.get("mapa-podklad", "icao"));
+    wPlyta = L.layerGroup().addTo(mapa);
     wVfr = L.layerGroup().addTo(mapa);
     wSektory = L.layerGroup().addTo(mapa);
     wLotniska = L.layerGroup().addTo(mapa);
     wStacje = L.layerGroup().addTo(mapa);
     mapa.createPane("etykiety").style.zIndex = 660;
-    mapa.on("moveend", () => { const c = mapa.getCenter(); LS.set("mapa-widok", [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()]); rysujLotniska(); rysujVfr(); });
+    mapa.on("moveend", () => { const c = mapa.getCenter(); LS.set("mapa-widok", [+c.lat.toFixed(3), +c.lng.toFixed(3), mapa.getZoom()]); rysujLotniska(); rysujVfr(); rysujPlyty(); });
     const odswiezPola = () => document.querySelectorAll("#mapa-warstwy-panel input[data-w]").forEach((el) => {
       el.checked = !!warstwyVfr[el.dataset.w]; if (GRUPY_P[el.dataset.w] || el.dataset.w === "inne") el.disabled = !warstwyVfr.a;
     });
@@ -64,10 +66,11 @@
     document.addEventListener("click", (e) => { if (!e.target.closest("#mapa-warstwy-panel, #mapa-warstwy-btn")) $("#mapa-warstwy-panel").hidden = true; });
     json(dane("data/mapa/vfr/indeks.json")).then((d) => { VFR_IDX = new Set(d.kafle); rysujVfr(); })
       .catch(() => { VFR_IDX = new Set(); $("#mapa-vfr-info").textContent = "warstwa VFR jeszcze niedostępna"; });
+    setTimeout(rysujPlyty, 0);
     $("#mapa-siec").value = siecWybor;
     $("#mapa-podklad").value = LS.get("mapa-podklad", "icao");
     $("#mapa-siec").onchange = (e) => { siecWybor = e.target.value; LS.set("mapa-siec", siecWybor); odswiezSiec(); };
-    $("#mapa-podklad").onchange = (e) => { ustawPodklad(e.target.value); LS.set("mapa-podklad", e.target.value); };
+    $("#mapa-podklad").onchange = (e) => { ustawPodklad(e.target.value); LS.set("mapa-podklad", e.target.value); rysujPlyty(); };
     $("#mapa-zamknij").onclick = () => { $("#mapa-panel").hidden = true; wybrane = null; };
     $("#mapa-szukaj").addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
@@ -180,6 +183,90 @@
           .bindPopup(`<b>${esc(n[0])}</b> ${esc(n[1])}<br>${esc(POMOC[n[2]] || "")} ${esc(n[3])}`).addTo(wVfr);
       }
     }
+  }
+
+
+  // ------------------------------------------------------------ szczegóły lotniska z OpenStreetMap (od przybliżenia 14):
+  // płyty, budynki terminali, pasy z oznaczeniami, drogi kołowania z nazwami, stanowiska postojowe, bramki, linie oczekiwania
+  const PLYTY = new Map();   // komórka 0.05° -> Promise<elements>
+  const KOM = 0.05;
+  function zapytanie(s, w, n, e) {
+    const b = `(${s},${w},${n},${e})`;
+    return "[out:json][timeout:25];(" +
+      `way["aeroway"~"^(runway|taxiway|taxilane|apron|terminal|parking_position|stand)$"]${b};` +
+      `node["aeroway"~"^(parking_position|gate|holding_position|stand)$"]${b};` +
+      `way["aeroway"="holding_position"]${b};` +
+      ");out geom;";
+  }
+  function komorka(la, lo) {
+    const k = `${Math.floor(la / KOM)}_${Math.floor(lo / KOM)}`;
+    if (!PLYTY.has(k)) {
+      const s = Math.floor(la / KOM) * KOM, w = Math.floor(lo / KOM) * KOM;
+      const u = "https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(zapytanie(s.toFixed(3), w.toFixed(3), (s + KOM).toFixed(3), (w + KOM).toFixed(3)));
+      PLYTY.set(k, json(siec(u)).then((d) => d.elements || []).catch(() => { PLYTY.delete(k); return []; }));
+    }
+    return PLYTY.get(k);
+  }
+  const etyk = (ll, tekst, klasa) => L.marker(ll, { interactive: false, pane: "etykiety",
+    icon: L.divIcon({ className: "plyta-et " + klasa, html: `<span>${esc(tekst)}</span>`, iconSize: null }) });
+  let plytaNr = 0;
+  async function rysujPlyty() {
+    if (!mapa) return;
+    const nr = ++plytaNr, z = mapa.getZoom();
+    if (z < 14 || warstwyVfr.l === false) { wPlyta.clearLayers(); return; }
+    const b = mapa.getBounds();
+    const kom = [];
+    for (let la = Math.floor(b.getSouth() / KOM) * KOM; la < b.getNorth(); la += KOM)
+      for (let lo = Math.floor(b.getWest() / KOM) * KOM; lo < b.getEast(); lo += KOM) kom.push([la + KOM / 2, lo + KOM / 2]);
+    if (kom.length > 12) return;
+    const listy = await Promise.all(kom.map(([la, lo]) => komorka(la, lo)));
+    if (nr !== plytaNr) return;
+    wPlyta.clearLayers();
+    const byly = new Set(), bp = b.pad(0.3);
+    const el = listy.flat().filter((e) => !byly.has(e.type + e.id) && byly.add(e.type + e.id));
+    const linia = (e) => (e.geometry || []).map((p) => [p.lat, p.lon]);
+    const kolejnosc = { apron: 0, terminal: 1, runway: 2, taxiway: 3, taxilane: 3, parking_position: 4, stand: 4, holding_position: 5, gate: 6 };
+    el.sort((a, c) => (kolejnosc[a.tags.aeroway] ?? 9) - (kolejnosc[c.tags.aeroway] ?? 9));
+    const etykiety = [];
+    const icao = (LS.get("mapa-podklad", "icao") || "icao") === "icao";   // podkład ICAO ma już pasy, drogi kołowania i płyty
+    for (const e of el) {
+      const t = e.tags || {}, a = t.aeroway, ref = t.ref || t.name || "";
+      if (e.type === "way") {
+        const g = linia(e); if (g.length < 2) continue;
+        const zamk = g.length > 3 && g[0][0] === g[g.length - 1][0] && g[0][1] === g[g.length - 1][1];
+        if (a === "apron" && zamk) { if (!icao) L.polygon(g, { color: "#9a9a9a", weight: 1, fillColor: "#d4d4d4", fillOpacity: 0.85, interactive: false }).addTo(wPlyta); }
+        else if (a === "terminal" && zamk) L.polygon(g, { color: "#8a6f60", weight: 1, fillColor: "#c9b3a6", fillOpacity: 0.9, interactive: false }).addTo(wPlyta);
+        else if (a === "runway") {
+          if (!icao) {
+            L.polyline(g, { color: "#3b3b3b", weight: z >= 16 ? 28 : z >= 15 ? 14 : 8, opacity: 0.95, interactive: false }).addTo(wPlyta);
+            L.polyline(g, { color: "#fff", weight: 1.5, dashArray: "10 10", interactive: false }).addTo(wPlyta);
+          }
+          const czesci = String(t.ref || "").split("/");
+          if (czesci.length === 2) { etykiety.push(etyk(g[0], czesci[0], "pas")); etykiety.push(etyk(g[g.length - 1], czesci[1], "pas")); }
+        } else if (a === "taxiway" || a === "taxilane") {
+          if (!icao) {
+            L.polyline(g, { color: "#7d7d7d", weight: z >= 16 ? 12 : 6, opacity: 0.9, interactive: false }).addTo(wPlyta);
+            if (ref && z >= 15) etykiety.push(etyk(g[Math.floor(g.length / 2)], ref, "tw"));
+          }
+          L.polyline(g, { color: "#f2c200", weight: 1.4, interactive: false }).addTo(wPlyta);
+        } else if (a === "parking_position" || a === "stand") {
+          L.polyline(g, { color: "#d0109a", weight: 1.4, interactive: false }).addTo(wPlyta);
+          if (ref && z >= 16) etykiety.push(etyk(g[g.length - 1], ref, "st"));
+        } else if (a === "holding_position") {
+          L.polyline(g, { color: "#e02020", weight: 3, interactive: false }).addTo(wPlyta);
+          if (ref && z >= 16) etykiety.push(etyk(g[0], ref, "hp"));
+        }
+      } else if (e.type === "node" && bp.contains([e.lat, e.lon])) {
+        if (a === "parking_position" || a === "stand") {
+          L.circleMarker([e.lat, e.lon], { radius: 3, color: "#d0109a", weight: 1.5, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(wPlyta);
+          if (ref && z >= 16) etykiety.push(etyk([e.lat, e.lon], ref, "st"));
+        } else if (a === "holding_position") {
+          L.circleMarker([e.lat, e.lon], { radius: 3, color: "#e02020", weight: 2, fillOpacity: 1, interactive: false }).addTo(wPlyta);
+          if (ref && z >= 16) etykiety.push(etyk([e.lat, e.lon], ref, "hp"));
+        } else if (a === "gate" && ref && z >= 16) etykiety.push(etyk([e.lat, e.lon], ref, "gt"));
+      }
+    }
+    for (const m of etykiety.slice(0, 600)) m.addTo(wPlyta);
   }
 
   // ------------------------------------------------------------ sieci VATSIM / IVAO
