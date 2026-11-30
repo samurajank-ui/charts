@@ -382,7 +382,7 @@
       fill="#ff2fb3" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
   const ikona = (hdg, r) => L.divIcon({ className: "samolot", html: SAMOLOT(hdg, r), iconSize: [r, r], iconAnchor: [r / 2, r / 2] });
   const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
-  let sledz = LS.get("mapa-sledz", true), znacznik = null, mini = null, miniZnacznik = null, miniUkryta = LS.get("mini-ukryta", false);
+  let sledz = LS.get("mapa-sledz", true), znacznik = null;
 
   // pasek mapy: stan połączenia + śledzenie
   const pasek = document.querySelector(".mapa-pasek");
@@ -401,26 +401,12 @@
 
   function mapaGlowna() { const el = document.getElementById("mapa"); return el && el._leaflet_id ? window.__mapaLeaflet : null; }
 
-  // mini-mapa przy kartach
-  function zbudujMini() {
-    if (mini) return;
-    const w = document.createElement("div");
-    w.id = "mini"; w.innerHTML = `<div class="mini-pasek"><span id="mini-info"></span><button id="mini-x" class="ikona" title="Ukryj/pokaż mapę">▾</button></div><div id="mini-mapa"></div>`;
-    document.getElementById("podglad").appendChild(w);
-    mini = L.map("mini-mapa", { zoomControl: false, attributionControl: false }).setView([52, 20], 14);
-    if (window.maplibregl && L.maplibreGL) L.maplibreGL({ style: "styl-icao.json", interactive: false }).addTo(mini);
-    else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(mini);
-    $("#mini-x").onclick = () => { miniUkryta = !miniUkryta; LS.set("mini-ukryta", miniUkryta); w.classList.toggle("zwinieta", miniUkryta); setTimeout(() => mini.invalidateSize(), 50); };
-    w.classList.toggle("zwinieta", miniUkryta);
-  }
-
   window.addEventListener("pozycja", (e) => {
     const p = e.detail;
     const st = $("#xp-stan");
     if (!p) {
       st.textContent = "✈ X-Plane: brak połączenia"; st.classList.remove("ok");
       const m = mapaGlowna(); if (m && znacznik) { m.removeLayer(znacznik); znacznik = null; }
-      const w = document.getElementById("mini"); if (w) w.hidden = true;
       return;
     }
     st.textContent = `✈ GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`; st.classList.add("ok");
@@ -429,16 +415,6 @@
       if (!znacznik) znacznik = L.marker([p.lat, p.lon], { icon: ikona(p.hdg, 34), zIndexOffset: 2000, interactive: false }).addTo(m);
       else { znacznik.setLatLng([p.lat, p.lon]); znacznik.setIcon(ikona(p.hdg, 34)); }
       if (sledz && !document.getElementById("mapa-widok").hidden) m.panTo([p.lat, p.lon], { animate: false });
-    }
-    // przy otwartej karcie: mini-mapa z pozycją
-    if (document.body.classList.contains("karta") || !document.getElementById("pdf").hidden) {
-      zbudujMini();
-      const w = document.getElementById("mini"); w.hidden = false;
-      if (!miniZnacznik) miniZnacznik = L.marker([p.lat, p.lon], { icon: ikona(p.hdg, 28), interactive: false }).addTo(mini);
-      else { miniZnacznik.setLatLng([p.lat, p.lon]); miniZnacznik.setIcon(ikona(p.hdg, 28)); }
-      const z = p.gs > 250 ? 9 : p.gs > 120 ? 11 : p.gs > 40 ? 13 : 15;
-      mini.setView([p.lat, p.lon], z, { animate: false });
-      $("#mini-info").textContent = `GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`;
     }
   });
 })();

@@ -213,14 +213,16 @@ function przypnij(k) {
 // ---------------- podgląd
 function zamknijPodglad() {
   aktUrl = null; document.body.classList.remove("karta");
+  if (window.PDFWIDOK) window.PDFWIDOK.ukryj();
   $("#pasek").hidden = true; $("#pdf").hidden = true; $("#pdf").removeAttribute("src"); $("#pdf").dataset.u = "";
   $("#pusto").hidden = false; $("#powitanie").hidden = !!apt; $("#wybierz").hidden = !apt;
 }
 function pokazKarte(k, hash = true) {
   aktUrl = k.u;
   $("#pasek").hidden = false; $("#pusto").hidden = true;
-  const ifr = $("#pdf"); ifr.hidden = false;
-  if (ifr.dataset.u !== k.u) { ifr.src = ZRODLO.pdf(k, apt) + "#view=FitH"; ifr.dataset.u = k.u; }
+  const ifr = $("#pdf");
+  if (window.PDFWIDOK) { ifr.hidden = true; window.PDFWIDOK.pokaz(ZRODLO.pdf(k, apt)); }   // aplikacja: własny podgląd z pozycją samolotu
+  else { ifr.hidden = false; if (ifr.dataset.u !== k.u) { ifr.src = ZRODLO.pdf(k, apt) + "#view=FitH"; ifr.dataset.u = k.u; } }
   $("#k-nazwa").textContent = k.p && k.p.length ? `${k.p.join(" · ")} — ${k.n}` : k.n;
   $("#k-kod").textContent = [KAT[k.c].n, k.k].filter(Boolean).join(" · ");
   $("#otworz").href = k.u;

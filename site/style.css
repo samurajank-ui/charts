@@ -85,7 +85,7 @@ button { font: inherit; color: inherit; }
 .pasek .tytul span { margin-left: 10px; }
 .przycisk { padding: 6px 12px; border-radius: 6px; background: var(--akcent); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; white-space: nowrap; }
 #pdf { flex: 1; width: 100%; border: 0; background: #fff; }
-body.noc #pdf { filter: invert(.9) hue-rotate(180deg); }
+body.noc #pdf, body.noc #pdfw canvas, body.noc .pdfw-obraz { filter: invert(.9) hue-rotate(180deg); }
 .pusto { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; }
 .pusto h1 { font-size: 26px; margin: 0 0 8px; }
 kbd { background: var(--panel2); border: 1px solid var(--linia); border-radius: 4px; padding: 0 5px; font-size: 11px; }
@@ -164,7 +164,15 @@ body.widok-mapy #app { visibility: hidden; }
 #xp-stan.ok { border-color: #ff2fb3; color: #fff; }
 .samolot { background: none; border: 0; filter: drop-shadow(0 1px 2px #000a); }
 #podglad { position: relative; }
-#mini { position: absolute; right: 14px; bottom: 14px; width: 320px; z-index: 6; background: var(--panel); border: 1px solid var(--linia); border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px #000a; }
-#mini-mapa { height: 240px; }
-#mini.zwinieta #mini-mapa { display: none; }
-.mini-pasek { display: flex; align-items: center; justify-content: space-between; padding: 3px 4px 3px 10px; font: 600 12px system-ui, sans-serif; }
+
+/* aplikacja: podgląd kart z pozycją samolotu */
+#pdfw { position: absolute; inset: 48px 0 0 0; display: flex; flex-direction: column; background: #525659; }
+#pdfw-strony { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pdfw-strona { position: relative; box-shadow: 0 2px 10px #0008; background: #fff; flex: none; }
+.pdfw-strona canvas { display: block; }
+.pdfw-samolot { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; pointer-events: none; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #fff); z-index: 2; }
+.pdfw-laduje { color: #ddd; padding: 40px; }
+.pdfw-obraz { max-width: 100%; }
+#pdfw-narz { position: absolute; right: 18px; top: 10px; display: flex; gap: 4px; align-items: center; background: rgba(22,28,35,.92); border: 1px solid var(--linia); border-radius: 8px; padding: 3px 4px; z-index: 3; }
+.pdfw-znacznik { font-size: 12px; color: var(--szary); padding: 0 6px; }
+.pdfw-znacznik.ok { color: #ff7fd0; font-weight: 600; }
