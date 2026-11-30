@@ -286,6 +286,125 @@ def vfr():
     log(f"  VFR: {len(kafle)} kafli, {len(widziane)} przestrzeni")
 
 
+# ------------------------------------------------------------------ stanowiska lotnisk (OpenStreetMap / Overpass), raz w tygodniu
+# Aplikacja nie musi pytać Overpass na żywo (limity, blokady) – stanowiska są w danych strony i w pakiecie offline.
+OBSZARY_ST = [  # (lat_od, lat_do, lon_od, lon_do) – kafle 10°×10°
+    (30, 72, -30, 50),     # Europa, Afryka Płn., Bliski Wschód
+    (20, 50, -130, -60),   # USA
+    (-10, 30, 90, 130),    # Azja Płd.-Wsch.
+    (35, 55, 50, 90),      # Kazachstan, Uzbekistan
+    (-60, 10, -85, -30),   # Ameryka Płd.
+]
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+CACHE_ST = os.path.join(ROOT, "cache", "stanowiska.json")
+WAZNOSC_ST = 7 * 86400
+MINUT_ST = 22
+
+
+def _zap_st(s, w, n, e):
+    b = f"({s},{w},{n},{e})"
+    return (f"[out:json][timeout:240][maxsize:1073741824];("
+            f'nwr["aeroway"~"^(parking_position|stand)$"]{b};node["aeroway"="holding_position"]{b};way["aeroway"="runway"]{b};'
+            ");out geom qt;")
+
+
+def _przetworz_st(el):
+    st, hp, rw = [], [], []
+    for e in el:
+        t = e.get("tags") or {}
+        a, ref = t.get("aeroway"), (t.get("ref") or t.get("name") or "").strip()[:8]
+        if e["type"] == "node":
+            p = [round(e["lat"], 6), round(e["lon"], 6)]
+        else:
+            g = [[q["lat"], q["lon"]] for q in (e.get("geometry") or []) if q]
+            if not g:
+                continue
+            if a == "runway":
+                cz = ref.split("/")
+                if len(cz) == 2:
+                    rw += [[cz[0], round(g[0][0], 6), round(g[0][1], 6)], [cz[1], round(g[-1][0], 6), round(g[-1][1], 6)]]
+                continue
+            if len(g) > 3 and g[0] == g[-1]:
+                p = [round(sum(q[0] for q in g[:-1]) / (len(g) - 1), 6), round(sum(q[1] for q in g[:-1]) / (len(g) - 1), 6)]
+                prio = 1          # obrys stanowiska – środek
+            else:
+                q = g[len(g) // 2] if len(g) > 2 else [(g[0][0] + g[-1][0]) / 2, (g[0][1] + g[-1][1]) / 2]
+                p = [round(q[0], 6), round(q[1], 6)]
+                prio = 2          # linia dojazdu – środek linii
+        if e["type"] == "node":
+            prio = 0              # punkt stanowiska
+        if a in ("parking_position", "stand"):
+            st.append([ref] + p + [prio])
+        elif a == "holding_position":
+            hp.append([ref] + p)
+    # ten sam numer w tym samym miejscu (np. kilka linii jednego stanowiska) – jeden wpis
+    def bez_powt(lista):
+        out, byly = [], set()
+        for r, la, lo in lista:
+            k = (r, round(la, 3), round(lo, 3))
+            if k not in byly:
+                byly.add(k); out.append([r, la, lo])
+        return out
+    # jedno położenie na numer stanowiska w promieniu ~300 m (węzeł > obrys > linia)
+    st.sort(key=lambda x: x[3])
+    wybrane = []
+    for r, la, lo, _p in st:
+        if r and any(w[0] == r and abs(w[1] - la) < 0.003 and abs(w[2] - lo) < 0.005 for w in wybrane):
+            continue
+        wybrane.append([r, la, lo])
+    return wybrane, bez_powt(hp), rw
+
+
+def stanowiska():
+    try:
+        c = json.load(open(CACHE_ST, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        c = {}
+    kafle10 = sorted({(la, lo) for la0, la1, lo0, lo1 in OBSZARY_ST for la in range(la0, la1, 10) for lo in range(lo0, lo1, 10)})
+    koniec = time.time() + MINUT_ST * 60
+    nowe = 0
+    for la, lo in sorted(kafle10, key=lambda k: c.get(f"{k[0]}_{k[1]}", {}).get("czas", 0)):
+        k = f"{la}_{lo}"
+        if time.time() - c.get(k, {}).get("czas", 0) < WAZNOSC_ST:
+            continue
+        if time.time() > koniec:
+            log("  stanowiska: koniec czasu – reszta w następnym przebiegu")
+            break
+        for proba in range(4):
+            try:
+                r = S.post(OVERPASS[proba % 2], data={"data": _zap_st(la, lo, la + 10, lo + 10)}, timeout=300)
+                if r.status_code == 200:
+                    d = r.json()
+                    if d.get("remark") and re.search(r"error|timed out|timeout", d["remark"], re.I):
+                        raise RuntimeError(d["remark"][:80])
+                    st, hp, rw = _przetworz_st(d.get("elements", []))
+                    c[k] = {"czas": time.time(), "s": st, "h": hp, "r": rw}
+                    nowe += 1
+                    log(f"  stanowiska {k}: {len(st)} stanowisk, {len(hp)} linii oczekiwania, {len(rw) // 2} pasów")
+                    break
+                raise RuntimeError(f"HTTP {r.status_code}")
+            except Exception as e:  # noqa: BLE001
+                log(f"  stanowiska {k}: {e} – ponawiam")
+                time.sleep(20 * (proba + 1))
+    os.makedirs(os.path.dirname(CACHE_ST), exist_ok=True)
+    with open(CACHE_ST, "w", encoding="utf-8") as f:
+        json.dump(c, f, separators=(",", ":"))
+    # kafle 1°×1° do pobierania przez mapę
+    wyj = {}
+    for v in c.values():
+        for nazwa, lista in (("s", v.get("s", [])), ("h", v.get("h", [])), ("r", v.get("r", []))):
+            for x in lista:
+                wyj.setdefault(f"{math.floor(x[1])}_{math.floor(x[2])}", {"s": [], "h": [], "r": []})[nazwa].append(x)
+    kat = os.path.join(OUT, "stanowiska")
+    os.makedirs(kat, exist_ok=True)
+    for k, v in wyj.items():
+        with open(os.path.join(kat, f"{k}.json"), "w", encoding="utf-8") as f:
+            json.dump(v, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(kat, "indeks.json"), "w", encoding="utf-8") as f:
+        json.dump({"kafle": sorted(wyj), "obszary": OBSZARY_ST}, f, separators=(",", ":"))
+    log(f"  stanowiska: {len(wyj)} kafli, nowych kafli 10° w tym przebiegu: {nowe}")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     ok = True
@@ -301,6 +420,10 @@ def main():
         vfr()
     except Exception as e:  # noqa: BLE001
         log(f"  VFR: błąd {e}")
+    try:
+        stanowiska()
+    except Exception as e:  # noqa: BLE001
+        log(f"  stanowiska: błąd {e}")
     return 0 if ok else 1
 
 

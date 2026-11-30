@@ -274,11 +274,52 @@
   const etyk = (ll, tekst, klasa) => L.marker(ll, { interactive: false, pane: "etykiety",
     icon: L.divIcon({ className: "plyta-et " + klasa, html: `<span>${esc(tekst)}</span>`, iconSize: null }) });
   let plytaNr = 0, plytaKlucz = "";
+  // stanowiska przygotowane na serwerze (kafle 1°) – bez pytania Overpass na żywo, działają też offline
+  let ST_IDX = null; const ST_KAFLE = new Map();
+  const stIdx = () => ST_IDX || (ST_IDX = json(dane("data/mapa/stanowiska/indeks.json")).catch(() => null));
+  const stKafel = (k) => ST_KAFLE.get(k) || ST_KAFLE.set(k, json(dane(`data/mapa/stanowiska/${k}.json`)).catch(() => ({ s: [], h: [], r: [] }))).get(k);
+  async function rysujZKafli(nr, z, b) {
+    const idx = await stIdx();
+    if (!idx) return false;
+    const c = mapa.getCenter();
+    if (!idx.obszary.some(([s0, s1, w0, w1]) => c.lat >= s0 && c.lat < s1 && c.lng >= w0 && c.lng < w1)) return false;
+    const zb = new Set(idx.kafle), klucze = [];
+    for (let la = Math.floor(b.getSouth()); la <= Math.floor(b.getNorth()); la++)
+      for (let lo = Math.floor(b.getWest()); lo <= Math.floor(b.getEast()); lo++) if (zb.has(`${la}_${lo}`)) klucze.push(`${la}_${lo}`);
+    const klucz = klucze.join(",") + "|" + z;
+    const dane_ = await Promise.all(klucze.map(stKafel));
+    if (nr !== plytaNr) return true;
+    if (klucz === plytaKlucz) return true;
+    plytaKlucz = klucz;
+    wPlyta.clearLayers();
+    const bp = b.pad(0.3), zajete = [];
+    const wolne = (ll) => { const p = mapa.latLngToContainerPoint(ll); if (zajete.some((q) => Math.abs(q.x - p.x) < 24 && Math.abs(q.y - p.y) < 14)) return false; zajete.push(p); return true; };
+    const etykiety = [];
+    for (const d of dane_) {
+      for (const [ref, la, lo] of d.r) if (bp.contains([la, lo])) etykiety.push(etyk([la, lo], ref, "pas"));
+      for (const [ref, la, lo] of d.h) {
+        if (!bp.contains([la, lo])) continue;
+        L.circleMarker([la, lo], { radius: 3, color: "#e02020", weight: 2, fillOpacity: 1, interactive: false }).addTo(wPlyta);
+        if (ref && z >= 16) etykiety.push(etyk([la, lo], ref, "hp"));
+      }
+      for (const [ref, la, lo] of d.s) {
+        if (!bp.contains([la, lo])) continue;
+        if (z >= 15 && ref && wolne([la, lo])) etykiety.push(etyk([la, lo], ref, "st"));
+        else L.circleMarker([la, lo], { radius: z >= 15 ? 2.5 : 2, color: "#b0007f", weight: 1.2, fillColor: "#ff4fc4", fillOpacity: 0.95, interactive: false }).addTo(wPlyta);
+      }
+    }
+    for (const m of etykiety.slice(0, 800)) m.addTo(wPlyta);
+    $("#mapa-st-info").textContent = "";
+    return true;
+  }
+
   async function rysujPlyty() {
     if (!mapa) return;
     const nr = ++plytaNr, z = mapa.getZoom();
     if (z < 13 || warstwyVfr.l === false) { wPlyta.clearLayers(); plytaKlucz = ""; return; }
     const b = mapa.getBounds();
+    if (z >= 13 && warstwyVfr.l !== false && await rysujZKafli(nr, z, b)) return;
+    if (nr !== plytaNr) return;
     if (!LOT) return;
     // lotniska w widoku (najbliższe środkowi, najwyżej 3)
     const c = mapa.getCenter();
@@ -288,7 +329,7 @@
     const wid = LOT.filter((a) => a[3] <= 2 && (odl(a) < 36 || b.contains([a[1], a[2]])))
       .sort((x, y) => odl(x) - odl(y)).slice(0, 3);
     if (!wid.length) { wPlyta.clearLayers(); plytaKlucz = ""; return; }
-    const info = $("#mapa-vfr-info");
+    const info = $("#mapa-st-info");
     const brakuje = wid.filter((a) => !PLYTY.has(a[0]));
     if (brakuje.length) info.textContent = `Wczytywanie stanowisk ${brakuje.map((a) => a[0]).join(", ")}…`;
     const listy = await Promise.all(wid.map(lotniskoOsm));
