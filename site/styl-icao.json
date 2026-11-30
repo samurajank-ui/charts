@@ -575,7 +575,7 @@
     "text-font": [
      "Noto Sans Bold"
     ],
-    "text-size": 10,
+    "text-size": 12,
     "text-anchor": "top",
     "symbol-sort-key": [
      "-",
@@ -584,7 +584,9 @@
       "get",
       "ele"
      ]
-    ]
+    ],
+    "text-pitch-alignment": "viewport",
+    "text-rotation-alignment": "viewport"
    },
    "paint": {
     "text-color": "#5a3a1a",
@@ -613,7 +615,9 @@
     "text-font": [
      "Noto Sans Italic"
     ],
-    "text-size": 11
+    "text-size": 12,
+    "text-pitch-alignment": "viewport",
+    "text-rotation-alignment": "viewport"
    },
    "paint": {
     "text-color": "#1f5f9e",
@@ -656,7 +660,9 @@
     "text-font": [
      "Noto Sans Regular"
     ],
-    "text-size": 10.5
+    "text-size": 12,
+    "text-pitch-alignment": "viewport",
+    "text-rotation-alignment": "viewport"
    },
    "paint": {
     "text-color": "#222",
@@ -696,19 +702,9 @@
     "text-font": [
      "Noto Sans Regular"
     ],
-    "text-size": [
-     "interpolate",
-     [
-      "linear"
-     ],
-     [
-      "zoom"
-     ],
-     8,
-     10,
-     12,
-     13
-    ]
+    "text-size": 13,
+    "text-pitch-alignment": "viewport",
+    "text-rotation-alignment": "viewport"
    },
    "paint": {
     "text-color": "#111",
@@ -748,25 +744,13 @@
     "text-font": [
      "Noto Sans Bold"
     ],
-    "text-size": [
-     "interpolate",
-     [
-      "linear"
-     ],
-     [
-      "zoom"
-     ],
-     5,
-     10,
-     9,
-     14,
-     12,
-     17
-    ],
+    "text-size": 15,
     "symbol-sort-key": [
      "get",
      "rank"
-    ]
+    ],
+    "text-pitch-alignment": "viewport",
+    "text-rotation-alignment": "viewport"
    },
    "paint": {
     "text-color": "#000",
@@ -810,8 +794,10 @@
     "text-font": [
      "Noto Sans Bold"
     ],
-    "text-size": 13,
-    "text-letter-spacing": 0.15
+    "text-size": 14,
+    "text-letter-spacing": 0.15,
+    "text-pitch-alignment": "viewport",
+    "text-rotation-alignment": "viewport"
    },
    "paint": {
     "text-color": "#7d2e7d",
