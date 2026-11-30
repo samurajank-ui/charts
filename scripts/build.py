@@ -1580,6 +1580,13 @@ def main():
     if not a.bez_pdf:
         log("== Czytanie PDF (wspólna kolejka, SID/STAR najpierw)")
         dodaj_procedury(wszystkie, cache)
+    # SID/STAR bez MCDU, ale z nazwą procedury w tytule ze spisu (Bahrajn: '... - KOBOK 1 ARRIVAL')
+    for l in wszystkie.values():
+        for k in l["karty"]:
+            if k["c"] in ("SID", "STAR") and not k.get("p") and not k.get("_faa"):
+                zs = re.findall(r"\b([A-Z]{3,5})\s?(\d[A-Z]?)\s+(?:RNAV\s+)?(?:ARRIVAL|DEPARTURE|TRANSITION)\b", (k.get("o") or "").upper())
+                if zs:
+                    k["p"] = sorted({(a_[:5 if len(b_) == 1 else 4] if len(a_ + b_) > 6 else a_) + b_ for a_, b_ in zs})
     for z in lista:
         lot = [l for l in wszystkie.values() if l.get("zrodlo") == z["nazwa"]]
         wsz = [(l["icao"], k) for l in lot for k in l["karty"]]

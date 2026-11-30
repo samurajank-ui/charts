@@ -28,7 +28,7 @@
   {"id": "TH", "nazwa": "CAAT eAIP (Tajlandia)", "kraj": "TH", "prefiksy": ["VT"], "start": "https://aip.caat.or.th/", "filtr_wydania": "AIRAC/html/index"},
   {"id": "MY", "nazwa": "CAAM eAIP (Malezja)", "kraj": "MY", "prefiksy": ["WM", "WB"], "start": "https://aip.caam.gov.my/aip/eAIP/history-en-MS.html", "zakres": "https://aip.caam.gov.my/aip/eAIP/"},
   {"id": "SG", "nazwa": "CAAS eAIP (Singapur)", "kraj": "SG", "prefiksy": ["WS"], "start": "https://aim-sg.caas.gov.sg/aip/", "filtr_wydania": "index-en-GB"},
-  {"id": "BH", "nazwa": "MTT eAIP (Bahrajn)", "kraj": "BH", "prefiksy": ["OB"], "start": "https://aim.mtt.gov.bh/eaip/", "filtr_wydania": "AIRAC/html/index", "zakres": "https://aim.mtt.gov.bh/eAIP/"},
+  {"id": "BH", "nazwa": "MTT eAIP (Bahrajn)", "kraj": "BH", "prefiksy": ["OB"], "start": "https://aim.mtt.gov.bh/eaip/", "filtr_wydania": "AIRAC/html/index", "zakres_z_wydania": true},
   {"id": "IL", "nazwa": "CAAI eAIP (Izrael)", "kraj": "IL", "prefiksy": ["LL"], "start": "https://e-aip.azurefd.net/", "filtr_wydania": "AIRAC/html/index"},
   {"id": "KZ", "nazwa": "Kazaeronavigatsia eAIP (Kazachstan)", "kraj": "KZ", "prefiksy": ["UA"], "start": "https://www.ans.kz/en/ais/eaip", "filtr_wydania": "AIRAC/html/index", "zakres": "https://www.ans.kz/AIP/eAIP/"},
   {"id": "HK", "nazwa": "CAD eAIP (Hongkong)", "kraj": "HK", "prefiksy": ["VH"], "jezyki": ["en"], "start": "https://www.ais.gov.hk/", "wydanie_json": "https://www.ais.gov.hk/ais.json", "zakres_z_wydania": true},
