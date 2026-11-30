@@ -27,7 +27,7 @@ for u in args:
     except Exception as e:  # noqa: BLE001
         print("BŁĄD:", e)
         continue
-    print("STATUS:", r.status_code, "| FINAL:", r.url, "| TYPE:", r.headers.get("content-type"), "| BYTES:", len(r.content))
+    print("STATUS:", r.status_code, "| FINAL:", r.url, "| TYPE:", r.headers.get("content-type"), "| BYTES:", len(r.content), "| CORS:", r.headers.get("access-control-allow-origin"))
     if r.content.startswith(b"%PDF"):
         sys.path.insert(0, "scripts")
         from tytuly import analiza, tekst_pdf, _ocr
@@ -50,6 +50,8 @@ for u in args:
         print("RAW:", t[:5000])
         continue
     if "html" not in (r.headers.get("content-type") or "") and not r.text.lstrip().startswith("<"):
+        if "text" in (r.headers.get("content-type") or "") or u.endswith((".dat", ".txt")):
+            print("RAW:", r.text[:3000])
         continue
     s = BeautifulSoup(r.content, "lxml")
     print("TITLE:", s.title.get_text(strip=True) if s.title else "")
