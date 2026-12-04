@@ -38,6 +38,7 @@
   let LOT = null, IDX = null, SEK = null;
   let widoczna = false, czekaIcao = null;
   let piloci = [];
+  const ruchSieci = Object.assign({ VATSIM: true, IVAO: false }, LS.get("ruch-sieci", {}));
   let stacje = [], siecWybor = LS.get("mapa-siec", "VATSIM"), czas = null, licznik = null, wybrane = null;
 
   async function json(u) { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); return r.json(); }
@@ -79,6 +80,17 @@
     json(dane("data/mapa/vfr/indeks.json")).then((d) => { VFR_IDX = new Set(d.kafle); rysujVfr(); })
       .catch(() => { VFR_IDX = new Set(); $("#mapa-vfr-info").textContent = "warstwa VFR jeszcze niedostępna"; });
     setTimeout(rysujPlyty, 0);
+    const ruchBox = document.createElement("div");
+    ruchBox.className = "ruch-przyciski";
+    ruchBox.innerHTML = `<button class="btn ruch-btn" data-siec="VATSIM" title="Samoloty z VATSIM na mapie">✈ VATSIM</button>
+      <button class="btn ruch-btn" data-siec="IVAO" title="Samoloty z IVAO na mapie">✈ IVAO</button>`;
+    document.querySelector(".mapa-warstwy").before(ruchBox);
+    const odswiezPrzyciski = () => ruchBox.querySelectorAll("[data-siec]").forEach((b) => b.classList.toggle("wl", !!ruchSieci[b.dataset.siec]));
+    odswiezPrzyciski();
+    ruchBox.onclick = (e) => {
+      const b = e.target.closest("[data-siec]"); if (!b) return;
+      ruchSieci[b.dataset.siec] = !ruchSieci[b.dataset.siec]; LS.set("ruch-sieci", ruchSieci); odswiezPrzyciski(); odswiezSiec();
+    };
     $("#mapa-siec").value = siecWybor;
     $("#mapa-podklad").value = LS.get("mapa-podklad", "icao");
     $("#mapa-siec").onchange = (e) => { siecWybor = e.target.value; LS.set("mapa-siec", siecWybor); odswiezSiec(); };
@@ -419,6 +431,14 @@
     if (p.length === 3 && IDX && IDX.has("K" + p)) return "K" + p;
     return null;
   }
+  const PAM_SIECI = {};
+  async function pobierzSiecDane(nazwa) {
+    const p = PAM_SIECI[nazwa];
+    if (p && Date.now() - p.t < 25000) return p.d;
+    const d = await (nazwa === "IVAO" ? pobierzIvao() : pobierzVatsim());
+    PAM_SIECI[nazwa] = { t: Date.now(), d };
+    return d;
+  }
   async function pobierzVatsim() {
     const d = await json(siec("https://data.vatsim.net/v3/vatsim-data.json"));
     const st = [];
@@ -427,42 +447,45 @@
       st.push({ cs: c.callsign, f: c.frequency, n: c.name, t: c.text_atis || [], r: rodzaj(c.callsign) });
     }
     for (const a of d.atis || []) st.push({ cs: a.callsign, f: a.frequency, n: a.name, t: a.text_atis || [], r: "ATIS", kod: a.atis_code });
-    piloci = (d.pilots || []).map((x) => {
+    const pil = (d.pilots || []).map((x) => {
       const fp = x.flight_plan || {};
       return { cs: x.callsign, lat: x.latitude, lon: x.longitude, alt: x.altitude, gs: x.groundspeed, hdg: x.heading, n: x.name,
         typ: fp.aircraft_short || "", z: fp.departure || "", do: fp.arrival || "", trasa: fp.route || "", fl: fp.altitude || "", sq: x.transponder,
-        ziemia: x.groundspeed < 40 };
+        ziemia: x.groundspeed < 40, siec: "VATSIM" };
     }).filter((x) => isFinite(x.lat) && isFinite(x.lon));
-    return st;
+    return { st, pil };
   }
   async function pobierzIvao() {
     const d = await json(siec("https://api.ivao.aero/v2/tracker/whazzup"));
-    piloci = ((d.clients || {}).pilots || []).map((x) => {
+    const pil = ((d.clients || {}).pilots || []).map((x) => {
       const t = x.lastTrack || {}, fp = x.flightPlan || {};
       return { cs: x.callsign, lat: t.latitude, lon: t.longitude, alt: t.altitude, gs: t.groundSpeed, hdg: t.heading, n: "",
         typ: (fp.aircraft && fp.aircraft.icaoCode) || fp.aircraftId || "", z: fp.departureId || "", do: fp.arrivalId || "", trasa: fp.route || "",
-        fl: fp.level || "", sq: t.transponder, ziemia: !!t.onGround || t.groundSpeed < 40 };
+        fl: fp.level || "", sq: t.transponder, ziemia: !!t.onGround || t.groundSpeed < 40, siec: "IVAO" };
     }).filter((x) => isFinite(x.lat) && isFinite(x.lon));
-    return ((d.clients || {}).atcs || []).map((c) => {
+    const st = ((d.clients || {}).atcs || []).map((c) => {
       const sesja = c.atcSession || {}, atis = c.atis || {};
       const lt = c.lastTrack || {};
       return { cs: c.callsign, f: sesja.frequency ? Number(sesja.frequency).toFixed(3) : "", n: "", t: atis.lines || [],
         r: rodzaj(c.callsign), kod: atis.revision || "", lat: lt.latitude, lon: lt.longitude };
     }).filter((s) => !/_OBS$/.test(s.cs));
+    return { st, pil };
   }
   async function odswiezSiec() {
     clearTimeout(licznik); licznik = null;
     if (!mapa || !widoczna) return;
-    if (siecWybor === "BRAK") { stacje = []; piloci = []; rysujSiec(); rysujRuch(); status("Sieć wyłączona"); return; }
-    status(`Wczytywanie ${siecWybor}…`);
-    try {
-      stacje = siecWybor === "IVAO" ? await pobierzIvao() : await pobierzVatsim();
-      czas = new Date();
-      status(`${siecWybor}: ${stacje.filter((s) => s.r !== "ATIS").length} ATC · ${piloci.length} samolotów · ${czas.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`);
-    } catch (e) {
-      stacje = []; piloci = [];
-      status(`${siecWybor}: brak danych (${e.message})${!wApce && siecWybor === "IVAO" ? " – IVAO działa w aplikacji" : ""}`, true);
-    }
+    const sieci = new Set([...(siecWybor !== "BRAK" ? [siecWybor] : []), ...(ruchSieci.VATSIM ? ["VATSIM"] : []), ...(ruchSieci.IVAO ? ["IVAO"] : [])]);
+    if (!sieci.size) { stacje = []; piloci = []; rysujSiec(); rysujRuch(); status("Sieć wyłączona"); return; }
+    status(`Wczytywanie ${[...sieci].join(" + ")}…`);
+    const wyniki = {}, bledy = [];
+    await Promise.all([...sieci].map(async (n) => { try { wyniki[n] = await pobierzSiecDane(n); } catch (e) { bledy.push(`${n}: ${e.message}${!wApce && n === "IVAO" ? " – IVAO działa w aplikacji" : ""}`); } }));
+    stacje = siecWybor !== "BRAK" && wyniki[siecWybor] ? wyniki[siecWybor].st : [];
+    piloci = ["VATSIM", "IVAO"].filter((n) => ruchSieci[n] && wyniki[n]).flatMap((n) => wyniki[n].pil);
+    czas = new Date();
+    const cz = [];
+    if (siecWybor !== "BRAK" && wyniki[siecWybor]) cz.push(`${siecWybor}: ${stacje.filter((x) => x.r !== "ATIS").length} ATC`);
+    for (const n of ["VATSIM", "IVAO"]) if (ruchSieci[n] && wyniki[n]) cz.push(`${wyniki[n].pil.length} samolotów ${n}`);
+    status(cz.join(" · ") + ` · ${czas.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}${bledy.length ? " · brak danych: " + bledy.join("; ") : ""}`, bledy.length && !cz.length);
     rysujSiec(); rysujRuch();
     if (wybrane) pokazLotnisko(wybrane, true);
     clearTimeout(licznik);
@@ -747,9 +770,9 @@
     mapa.getPane("ruch").appendChild(ruchCanvas);
     mapa.on("move zoom resize viewreset", rysujRuch);
     mapa.on("click", (e) => {
-      if (!warstwyVfr.t || !piloci.length || (window.Trasa && window.Trasa.aktywny())) return;
+      if (!piloci.length || (window.Trasa && window.Trasa.aktywny())) return;
       const p = mapa.latLngToContainerPoint(e.latlng);
-      let best = null, bd = 14 * 14;
+      let best = null, bd = 18 * 18;
       for (const x of piloci) {
         const q = mapa.latLngToContainerPoint([x.lat, x.lon]);
         const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
@@ -767,22 +790,22 @@
     const g = c.getContext("2d");
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, roz.x, roz.y);
-    if (!warstwyVfr.t || siecWybor === "BRAK") return;
-    const z = mapa.getZoom(), skala = z <= 4 ? 0.6 : z <= 6 ? 0.8 : 1, napisy = z >= 7;
+    if (!piloci.length) return;
+    const z = mapa.getZoom(), skala = z <= 4 ? 0.95 : z <= 6 ? 1.2 : 1.45, napisy = z >= 7;
     const ciemno = trybCiemny;
-    g.font = "700 10.5px 'JetBrains Mono', monospace"; g.textBaseline = "middle";
+    g.font = "700 12px 'JetBrains Mono', monospace"; g.textBaseline = "middle";
     for (const x of piloci) {
       const q = mapa.latLngToContainerPoint([x.lat, x.lon]);
       if (q.x < -20 || q.y < -20 || q.x > roz.x + 20 || q.y > roz.y + 20) continue;
       const wyb = wybranyPilot && wybranyPilot.cs === x.cs;
       g.save(); g.translate(q.x, q.y); g.rotate((x.hdg || 0) * Math.PI / 180); g.scale(skala * (wyb ? 1.35 : 1), skala * (wyb ? 1.35 : 1));
-      g.lineWidth = 1.6; g.strokeStyle = ciemno ? "#05080c" : "#1b2430";
-      g.fillStyle = wyb ? "#ff2fb3" : x.ziemia ? "#9aa7b4" : (siecWybor === "IVAO" ? "#3fa0ff" : "#ffc93c");
+      g.lineWidth = 1.5; g.strokeStyle = ciemno ? "#05080c" : "#1b2430";
+      g.fillStyle = wyb ? "#ff2fb3" : x.ziemia ? "#9aa7b4" : (x.siec === "IVAO" ? "#3fa0ff" : "#ffc93c");
       g.stroke(SYL); g.fill(SYL); g.restore();
       if (napisy || wyb) {
         const t = x.cs, w = g.measureText(t).width;
-        g.fillStyle = ciemno ? "rgba(13,20,28,.85)" : "rgba(255,255,255,.85)"; g.fillRect(q.x + 9, q.y - 7, w + 6, 14);
-        g.fillStyle = ciemno ? "#e6eef7" : "#13202e"; g.fillText(t, q.x + 12, q.y);
+        g.fillStyle = ciemno ? "rgba(13,20,28,.88)" : "rgba(255,255,255,.9)"; g.fillRect(q.x + 15, q.y - 8, w + 8, 16);
+        g.fillStyle = ciemno ? "#e6eef7" : "#13202e"; g.fillText(t, q.x + 19, q.y);
       }
     }
   }
@@ -797,7 +820,7 @@
     if (pkt.length > 1) ruchTrasa = L.polyline(pkt, { color: "#ff2fb3", weight: 2, dashArray: "6 6", opacity: 0.9, interactive: false }).addTo(mapa);
     const fl = x.alt >= 18000 ? "FL" + Math.round(x.alt / 100) : Math.round(x.alt || 0) + " ft";
     L.popup({ className: "popup-atc", minWidth: 300, maxWidth: 420 }).setLatLng([x.lat, x.lon]).setContent(`<div class="mapa-popup">
-      <div class="pilot-nag"><b>${esc(x.cs)}</b>${x.typ ? `<span>${esc(x.typ)}</span>` : ""}</div>
+      <div class="pilot-nag"><b>${esc(x.cs)}</b>${x.typ ? `<span>${esc(x.typ)}</span>` : ""}<span class="siec-${x.siec}">${esc(x.siec)}</span></div>
       <div class="pilot-trasa">${x.z ? `<a href="#mapa/${esc(x.z)}">${esc(x.z)}</a>` : "?"} → ${x.do ? `<a href="#mapa/${esc(x.do)}">${esc(x.do)}</a>` : "?"}</div>
       <div class="pilot-dane"><span>${fl}</span><span>${Math.round(x.gs || 0)} kt</span><span>HDG ${String(Math.round(x.hdg || 0)).padStart(3, "0")}</span>${x.sq ? `<span>SQ ${esc(x.sq)}</span>` : ""}</div>
       ${x.n ? `<div class="szary maly">${esc(x.n)}</div>` : ""}

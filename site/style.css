@@ -543,9 +543,9 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 .proc-chip.akt { background: var(--k); border-color: var(--k); color: #fff; }
 .proc-stopka { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .proc-pkt { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.proc-pkt i { width: 10px; height: 10px; border: 2.5px solid; border-radius: 50%; background: #fff; flex: none; }
-.proc-pkt span { display: flex; flex-direction: column; line-height: 1.15; background: rgba(255,255,255,.92); padding: 1px 4px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-.proc-pkt b { font: 800 11px var(--mono); color: #111; } .proc-pkt small { font: 600 10px var(--mono); color: #6b0a4e; }
+.proc-pkt i { width: 16px; height: 16px; border: 4px solid; border-radius: 50%; background: #fff; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.proc-pkt span { display: flex; flex-direction: column; line-height: 1.2; background: rgba(255,255,255,.95); padding: 3px 7px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.35); border: 1px solid rgba(0,0,0,.15); }
+.proc-pkt b { font: 800 14.5px var(--mono); color: #111; } .proc-pkt small { font: 700 12.5px var(--mono); color: #7a0a5a; }
 /* planowanie trasy */
 #trasa-btn.wl { background: rgba(22,163,74,.15); border-color: rgba(22,163,74,.6); color: #b8f5cd; }
 #mapa.tryb-trasy { cursor: crosshair; }
@@ -572,3 +572,10 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 /* tablet / telefon */
 .lan-adres { margin: 8px 0; padding: 9px 12px; border-radius: 9px; background: var(--akcent-tlo); border: 1px solid rgba(78,166,255,.35); font: 700 15px var(--mono); color: #cfe6ff; user-select: all; }
 #lan .ok { color: var(--ok); font-weight: 700; } #lan .btn { margin-top: 6px; }
+
+/* przyciski ruchu VATSIM / IVAO */
+.ruch-przyciski { display: inline-flex; gap: 4px; }
+.ruch-btn { opacity: .75; }
+.ruch-btn[data-siec="VATSIM"].wl { opacity: 1; background: rgba(255,201,60,.16); border-color: rgba(255,201,60,.65); color: #ffe7a6; }
+.ruch-btn[data-siec="IVAO"].wl { opacity: 1; background: rgba(63,160,255,.16); border-color: rgba(63,160,255,.65); color: #cfe6ff; }
+.pilot-nag .siec-VATSIM { background: #ffc93c !important; } .pilot-nag .siec-IVAO { background: #3fa0ff !important; color: #fff !important; }

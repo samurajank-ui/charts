@@ -28,8 +28,8 @@
     for (const [przejscie, pkt] of Object.entries(p.przejscia)) {
       const ll = pkt.map((x) => [x.lat, x.lon]);
       if (ll.length > 1) {
-        L.polyline(ll, { color: "#fff", weight: 6, opacity: 0.85, interactive: false }).addTo(warstwa);
-        L.polyline(ll, { color: kol, weight: 3, opacity: 1, dashArray: przejscie && !/^RW/.test(przejscie) && rodzaj !== "APP" ? "8 5" : null, interactive: false }).addTo(warstwa);
+        L.polyline(ll, { color: "#fff", weight: 10, opacity: 0.9, interactive: false }).addTo(warstwa);
+        L.polyline(ll, { color: kol, weight: 5.5, opacity: 1, dashArray: przejscie && !/^RW/.test(przejscie) && rodzaj !== "APP" ? "8 5" : null, interactive: false }).addTo(warstwa);
       }
       for (const x of pkt) {
         wszystkie.push([x.lat, x.lon]);
@@ -37,7 +37,7 @@
         if (byly.has(k)) continue;
         byly.add(k);
         const og = [x.alt, x.spd ? x.spd + " kt" : ""].filter(Boolean).join(" · ");
-        L.marker([x.lat, x.lon], { pane: "etykiety", interactive: false, icon: L.divIcon({ className: "proc-pkt", iconSize: null, iconAnchor: [5, 5],
+        L.marker([x.lat, x.lon], { pane: "etykiety", interactive: false, icon: L.divIcon({ className: "proc-pkt", iconSize: null, iconAnchor: [8, 8],
           html: `<i style="border-color:${kol}"></i><span><b>${esc(x.id)}</b>${og ? `<small>${esc(og)}</small>` : ""}</span>` }) }).addTo(warstwa);
       }
     }
