@@ -476,3 +476,12 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 #auto-komunikat b { color: #ffd0ee; margin-right: 6px; }
 .offline-pakiet { padding: 8px 10px; margin-bottom: 8px; border-radius: 9px; background: rgba(0,0,0,.18); border: 1px solid var(--linia); line-height: 1.6; }
 .mapa-popup-st + .mapa-popup-st { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e3e7eb; }
+
+/* ruch na żywo */
+.ruch-plotno { position: absolute; left: 0; top: 0; pointer-events: none; }
+.pilot-nag { display: flex; align-items: center; gap: 8px; }
+.pilot-nag b { font: 800 16px var(--mono); }
+.pilot-nag span { font: 700 11.5px var(--mono); padding: 1px 6px; border-radius: 5px; background: #e8eef5; color: #13202e; }
+.pilot-trasa { margin: 6px 0 4px; font: 700 14px var(--mono); }
+.pilot-dane { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.pilot-dane span { font: 600 11.5px var(--mono); padding: 2px 7px; border-radius: 6px; background: #f0f3f6; border: 1px solid #dde3ea; color: #223; }

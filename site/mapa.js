@@ -33,10 +33,11 @@
   let VFR_IDX = null; const VFR_KAFLE = new Map();
   const GRUPY_P = { ctr: [4, 36, 13, 14, 23, 24, 20], tma: [7, 26], rpd: [1, 2, 3, 17, 18], tra: [8, 9], tmz: [5, 6] };
   const grupaP = (t) => Object.keys(GRUPY_P).find((g) => GRUPY_P[g].includes(t)) || "inne";
-  const warstwyVfr = Object.assign({ a: true, p: true, n: true, l: true, s: true, ctr: true, tma: true, rpd: true, tra: true, tmz: true, inne: true },
+  const warstwyVfr = Object.assign({ a: true, p: true, n: true, l: true, s: true, t: true, ctr: true, tma: true, rpd: true, tra: true, tmz: true, inne: true },
     LS.get("mapa-warstwy", {}));
   let LOT = null, IDX = null, SEK = null;
   let widoczna = false, czekaIcao = null;
+  let piloci = [];
   let stacje = [], siecWybor = LS.get("mapa-siec", "VATSIM"), czas = null, licznik = null, wybrane = null;
 
   async function json(u) { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); return r.json(); }
@@ -71,7 +72,7 @@
     $("#mapa-warstwy-panel").addEventListener("change", (e) => {
       const w = e.target.dataset.w; if (!w) return;
       warstwyVfr[w] = e.target.checked; LS.set("mapa-warstwy", warstwyVfr); odswiezPola();
-      if (w === "l") rysujLotniska(); else if (w === "s") rysujSiec(); else rysujVfr();
+      if (w === "l") rysujLotniska(); else if (w === "s") rysujSiec(); else if (w === "t") rysujRuch(); else rysujVfr();
     });
     $("#mapa-warstwy-btn").onclick = (e) => { e.stopPropagation(); $("#mapa-warstwy-panel").hidden = !$("#mapa-warstwy-panel").hidden; };
     document.addEventListener("click", (e) => { if (!e.target.closest("#mapa-warstwy-panel, #mapa-warstwy-btn")) $("#mapa-warstwy-panel").hidden = true; });
@@ -137,7 +138,7 @@
     const chciane = new Map();
     for (const a of widoczne) chciane.set(a[0] + (etykiety ? "|e" : ""), () => {
       const m = L.circleMarker([a[1], a[2]], {
-        radius: [7, 5.5, 4, 3][a[3]], weight: 2, color: a[4] ? "#1f6fd1" : "#6b7785", fillColor: a[4] ? "#3d9bff" : "#c8d0d8", fillOpacity: 0.9,
+        radius: [7, 5.5, 4, 3][a[3]], weight: 2, bubblingMouseEvents: false, color: a[4] ? "#1f6fd1" : "#6b7785", fillColor: a[4] ? "#3d9bff" : "#c8d0d8", fillOpacity: 0.9,
       });
       m.on("click", () => pokazLotnisko(a[0]));
       // na mapie tylko kod ICAO; pełna nazwa w dymku po najechaniu, gdy etykiet nie ma
@@ -426,10 +427,22 @@
       st.push({ cs: c.callsign, f: c.frequency, n: c.name, t: c.text_atis || [], r: rodzaj(c.callsign) });
     }
     for (const a of d.atis || []) st.push({ cs: a.callsign, f: a.frequency, n: a.name, t: a.text_atis || [], r: "ATIS", kod: a.atis_code });
+    piloci = (d.pilots || []).map((x) => {
+      const fp = x.flight_plan || {};
+      return { cs: x.callsign, lat: x.latitude, lon: x.longitude, alt: x.altitude, gs: x.groundspeed, hdg: x.heading, n: x.name,
+        typ: fp.aircraft_short || "", z: fp.departure || "", do: fp.arrival || "", trasa: fp.route || "", fl: fp.altitude || "", sq: x.transponder,
+        ziemia: x.groundspeed < 40 };
+    }).filter((x) => isFinite(x.lat) && isFinite(x.lon));
     return st;
   }
   async function pobierzIvao() {
     const d = await json(siec("https://api.ivao.aero/v2/tracker/whazzup"));
+    piloci = ((d.clients || {}).pilots || []).map((x) => {
+      const t = x.lastTrack || {}, fp = x.flightPlan || {};
+      return { cs: x.callsign, lat: t.latitude, lon: t.longitude, alt: t.altitude, gs: t.groundSpeed, hdg: t.heading, n: "",
+        typ: (fp.aircraft && fp.aircraft.icaoCode) || fp.aircraftId || "", z: fp.departureId || "", do: fp.arrivalId || "", trasa: fp.route || "",
+        fl: fp.level || "", sq: t.transponder, ziemia: !!t.onGround || t.groundSpeed < 40 };
+    }).filter((x) => isFinite(x.lat) && isFinite(x.lon));
     return ((d.clients || {}).atcs || []).map((c) => {
       const sesja = c.atcSession || {}, atis = c.atis || {};
       const lt = c.lastTrack || {};
@@ -440,20 +453,20 @@
   async function odswiezSiec() {
     clearTimeout(licznik); licznik = null;
     if (!mapa || !widoczna) return;
-    if (siecWybor === "BRAK") { stacje = []; rysujSiec(); status("Sieć wyłączona"); return; }
+    if (siecWybor === "BRAK") { stacje = []; piloci = []; rysujSiec(); rysujRuch(); status("Sieć wyłączona"); return; }
     status(`Wczytywanie ${siecWybor}…`);
     try {
       stacje = siecWybor === "IVAO" ? await pobierzIvao() : await pobierzVatsim();
       czas = new Date();
-      status(`${siecWybor}: ${stacje.filter((s) => s.r !== "ATIS").length} stanowisk ATC · ${czas.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`);
+      status(`${siecWybor}: ${stacje.filter((s) => s.r !== "ATIS").length} ATC · ${piloci.length} samolotów · ${czas.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`);
     } catch (e) {
-      stacje = [];
+      stacje = []; piloci = [];
       status(`${siecWybor}: brak danych (${e.message})${!wApce && siecWybor === "IVAO" ? " – IVAO działa w aplikacji" : ""}`, true);
     }
-    rysujSiec();
+    rysujSiec(); rysujRuch();
     if (wybrane) pokazLotnisko(wybrane, true);
     clearTimeout(licznik);
-    licznik = widoczna ? setTimeout(odswiezSiec, 60000) : null;
+    licznik = widoczna ? setTimeout(odswiezSiec, 30000) : null;
   }
 
   function granicaFir(cs) {
@@ -618,6 +631,76 @@
     $("#mapa-pogoda").innerHTML = kafle(a, m ? czytajMetar(m) : null);
     $("#mapa-metar").dataset.icao = icao;
     $("#mapa-metar-zr").textContent = zr;
+  }
+
+  // ------------------------------------------------------------ ruch na żywo (piloci VATSIM / IVAO) – jedno płótno, szybkie przy tysiącach samolotów
+  const SYL = new Path2D("M0 -9 L1.6 -2.5 L8.5 1.5 L8.5 3.2 L1.6 1.2 L1.3 6 L3.8 7.8 L3.8 9 L0 8 L-3.8 9 L-3.8 7.8 L-1.3 6 L-1.6 1.2 L-8.5 3.2 L-8.5 1.5 L-1.6 -2.5 Z");
+  let ruchCanvas = null, wybranyPilot = null, ruchTrasa = null;
+  function ruchPrzygotuj() {
+    if (ruchCanvas || !mapa) return;
+    ruchCanvas = L.DomUtil.create("canvas", "ruch-plotno");
+    mapa.createPane("ruch").style.zIndex = 645;
+    mapa.getPane("ruch").appendChild(ruchCanvas);
+    mapa.on("move zoom resize viewreset", rysujRuch);
+    mapa.on("click", (e) => {
+      if (!warstwyVfr.t || !piloci.length) return;
+      const p = mapa.latLngToContainerPoint(e.latlng);
+      let best = null, bd = 14 * 14;
+      for (const x of piloci) {
+        const q = mapa.latLngToContainerPoint([x.lat, x.lon]);
+        const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
+        if (d < bd) { bd = d; best = x; }
+      }
+      if (best) pokazPilota(best);
+    });
+  }
+  function rysujRuch() {
+    if (!mapa) return;
+    ruchPrzygotuj();
+    const c = ruchCanvas, roz = mapa.getSize(), dpr = window.devicePixelRatio || 1;
+    if (c.width !== roz.x * dpr || c.height !== roz.y * dpr) { c.width = roz.x * dpr; c.height = roz.y * dpr; c.style.width = roz.x + "px"; c.style.height = roz.y + "px"; }
+    L.DomUtil.setPosition(c, mapa.containerPointToLayerPoint([0, 0]));
+    const g = c.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, roz.x, roz.y);
+    if (!warstwyVfr.t || siecWybor === "BRAK") return;
+    const z = mapa.getZoom(), skala = z <= 4 ? 0.6 : z <= 6 ? 0.8 : 1, napisy = z >= 7;
+    const ciemno = trybCiemny;
+    g.font = "700 10.5px 'JetBrains Mono', monospace"; g.textBaseline = "middle";
+    for (const x of piloci) {
+      const q = mapa.latLngToContainerPoint([x.lat, x.lon]);
+      if (q.x < -20 || q.y < -20 || q.x > roz.x + 20 || q.y > roz.y + 20) continue;
+      const wyb = wybranyPilot && wybranyPilot.cs === x.cs;
+      g.save(); g.translate(q.x, q.y); g.rotate((x.hdg || 0) * Math.PI / 180); g.scale(skala * (wyb ? 1.35 : 1), skala * (wyb ? 1.35 : 1));
+      g.lineWidth = 1.6; g.strokeStyle = ciemno ? "#05080c" : "#1b2430";
+      g.fillStyle = wyb ? "#ff2fb3" : x.ziemia ? "#9aa7b4" : (siecWybor === "IVAO" ? "#3fa0ff" : "#ffc93c");
+      g.stroke(SYL); g.fill(SYL); g.restore();
+      if (napisy || wyb) {
+        const t = x.cs, w = g.measureText(t).width;
+        g.fillStyle = ciemno ? "rgba(13,20,28,.85)" : "rgba(255,255,255,.85)"; g.fillRect(q.x + 9, q.y - 7, w + 6, 14);
+        g.fillStyle = ciemno ? "#e6eef7" : "#13202e"; g.fillText(t, q.x + 12, q.y);
+      }
+    }
+  }
+  function pokazPilota(x) {
+    wybranyPilot = x;
+    if (ruchTrasa) { mapa.removeLayer(ruchTrasa); ruchTrasa = null; }
+    const pkt = [];
+    const z = IDX && IDX.get(x.z), d = IDX && IDX.get(x.do);
+    if (z) pkt.push([z[1], z[2]]);
+    pkt.push([x.lat, x.lon]);
+    if (d) pkt.push([d[1], d[2]]);
+    if (pkt.length > 1) ruchTrasa = L.polyline(pkt, { color: "#ff2fb3", weight: 2, dashArray: "6 6", opacity: 0.9, interactive: false }).addTo(mapa);
+    const fl = x.alt >= 18000 ? "FL" + Math.round(x.alt / 100) : Math.round(x.alt || 0) + " ft";
+    L.popup({ className: "popup-atc", minWidth: 300, maxWidth: 420 }).setLatLng([x.lat, x.lon]).setContent(`<div class="mapa-popup">
+      <div class="pilot-nag"><b>${esc(x.cs)}</b>${x.typ ? `<span>${esc(x.typ)}</span>` : ""}</div>
+      <div class="pilot-trasa">${x.z ? `<a href="#mapa/${esc(x.z)}">${esc(x.z)}</a>` : "?"} → ${x.do ? `<a href="#mapa/${esc(x.do)}">${esc(x.do)}</a>` : "?"}</div>
+      <div class="pilot-dane"><span>${fl}</span><span>${Math.round(x.gs || 0)} kt</span><span>HDG ${String(Math.round(x.hdg || 0)).padStart(3, "0")}</span>${x.sq ? `<span>SQ ${esc(x.sq)}</span>` : ""}</div>
+      ${x.n ? `<div class="szary maly">${esc(x.n)}</div>` : ""}
+      ${x.trasa ? `<pre class="mapa-tekst">${esc(x.trasa)}</pre>` : ""}</div>`)
+      .on("remove", () => { wybranyPilot = null; if (ruchTrasa) { mapa.removeLayer(ruchTrasa); ruchTrasa = null; } rysujRuch(); })
+      .openOn(mapa);
+    rysujRuch();
   }
 
   window.Mapa = {
