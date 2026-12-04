@@ -509,3 +509,66 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 .pdfw-kolor { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); background: var(--k); cursor: pointer; padding: 0; }
 .pdfw-kolor.akt { border-color: #fff; box-shadow: 0 0 0 2px var(--k); }
 .ma-notatki { font-size: 10px; font-weight: 700; color: #ff8fd8; }
+
+/* METAR / TAF po polsku */
+.pogoda-opis { list-style: none; margin: 8px 18px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--tekst2); }
+.pogoda-opis li::before { content: "•"; color: var(--akcent); margin-right: 7px; }
+#mapa-tresc > .taf { margin: 0 18px; display: flex; flex-direction: column; gap: 8px; }
+.taf-linia { padding: 9px 11px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--linia); }
+.taf-nag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--akcent); margin-bottom: 4px; }
+.taf-linia code { display: block; font: 12px/1.45 var(--mono); color: var(--tekst2); word-break: break-word; }
+.taf-linia .pogoda-opis { margin: 6px 0 0; }
+#mapa-taf.pusty-blok { margin: 0 18px; }
+/* pasy i częstotliwości */
+#mapa-pasy > .mapa-blok, #mapa-pasy > .czest, #mapa-procedury > .proc-grupa, #mapa-procedury > .pusty-blok, #mapa-procedury > .proc-stopka { margin-left: 18px; margin-right: 18px; }
+#mapa-pasy h3, #mapa-procedury h3 { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--szary); margin: 20px 18px 8px; }
+#mapa-pasy h3 .ik, #mapa-procedury h3 .ik { width: 15px; height: 15px; color: var(--akcent); }
+#mapa-pasy h3 .pill, #mapa-procedury h3 .pill { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.pas-nag { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.pas-nag b { font: 800 15px var(--mono); } .pas-nag span { font-size: 12px; color: var(--szary); }
+.pas-koniec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 7px; font-size: 12px; color: var(--tekst2); }
+.pas-koniec b { font: 700 12.5px var(--mono); min-width: 30px; color: var(--tekst); }
+.pas-koniec.uzycie { background: rgba(79,211,139,.12); box-shadow: inset 0 0 0 1px rgba(79,211,139,.35); }
+.pas-koniec em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--ok); text-transform: uppercase; letter-spacing: .05em; margin-left: auto; }
+.pas-ils { font: 600 11px var(--mono); color: #9fd0ff; background: var(--akcent-tlo); padding: 1px 6px; border-radius: 5px; }
+.czest { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.czest > div { display: flex; flex-direction: column; padding: 7px 10px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--linia); }
+.czest b { font: 700 14px var(--mono); } .czest span { font-size: 11.5px; color: var(--szary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* procedury */
+.proc-grupa { margin-bottom: 10px; }
+.proc-tyt { font-size: 11px; font-weight: 700; color: var(--k); margin-bottom: 5px; }
+.proc-lista { display: flex; flex-wrap: wrap; gap: 5px; }
+.proc-chip { padding: 4px 9px; border-radius: 7px; border: 1px solid var(--linia2); background: rgba(255,255,255,.04); color: var(--tekst); font: 700 12px var(--mono); cursor: pointer; }
+.proc-chip:hover { border-color: var(--k); }
+.proc-chip.akt { background: var(--k); border-color: var(--k); color: #fff; }
+.proc-stopka { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.proc-pkt { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.proc-pkt i { width: 10px; height: 10px; border: 2.5px solid; border-radius: 50%; background: #fff; flex: none; }
+.proc-pkt span { display: flex; flex-direction: column; line-height: 1.15; background: rgba(255,255,255,.92); padding: 1px 4px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.proc-pkt b { font: 800 11px var(--mono); color: #111; } .proc-pkt small { font: 600 10px var(--mono); color: #6b0a4e; }
+/* planowanie trasy */
+#trasa-btn.wl { background: rgba(22,163,74,.15); border-color: rgba(22,163,74,.6); color: #b8f5cd; }
+#mapa.tryb-trasy { cursor: crosshair; }
+#trasa-panel { position: absolute; left: 12px; bottom: 28px; z-index: 1000; width: 380px; max-height: 60%; overflow: auto; padding: 12px 14px;
+  background: rgba(17,25,35,.96); border: 1px solid rgba(22,163,74,.45); border-radius: 12px; box-shadow: var(--cien); display: flex; flex-direction: column; gap: 8px; }
+.tp-nag { display: flex; flex-direction: column; gap: 2px; }
+.tp-ust { display: flex; gap: 10px; font-size: 12px; color: var(--tekst2); }
+.tp-ust input { width: 70px; height: 28px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--linia2); background: rgba(0,0,0,.25); color: var(--tekst); font: 600 12px var(--mono); }
+.tp-tab { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tp-tab th { text-align: left; color: var(--szary); font-weight: 600; font-size: 11px; padding: 3px 4px; border-bottom: 1px solid var(--linia); }
+.tp-tab td { padding: 4px; border-bottom: 1px solid var(--linia); font-family: var(--mono); }
+.tp-tab tfoot td { font-weight: 800; color: #b8f5cd; border-bottom: 0; }
+.tp-akcje { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-akcje .btn { height: 30px; font-size: 12px; }
+.trasa-pkt { display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: grab; }
+.trasa-pkt i { width: 12px; height: 12px; border-radius: 50%; background: #16a34a; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); flex: none; }
+.trasa-pkt span { font: 800 11px var(--mono); color: #fff; background: #15803d; padding: 1px 5px; border-radius: 4px; }
+.trasa-odc span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 700 10.5px var(--mono); color: #14532d; background: rgba(255,255,255,.92); border: 1px solid #16a34a; padding: 0 5px; border-radius: 4px; }
+/* OFP */
+#ofp-okno { position: fixed; inset: 0; z-index: 4000; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 30px; }
+.ofp-ramka { width: min(900px, 100%); height: 100%; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: var(--panel); border: 1px solid var(--linia2); box-shadow: var(--cien); }
+.ofp-nag { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--linia); }
+.ofp-ramka iframe { flex: 1; border: 0; background: #fff; }
+/* tablet / telefon */
+.lan-adres { margin: 8px 0; padding: 9px 12px; border-radius: 9px; background: var(--akcent-tlo); border: 1px solid rgba(78,166,255,.35); font: 700 15px var(--mono); color: #cfe6ff; user-select: all; }
+#lan .ok { color: var(--ok); font-weight: 700; } #lan .btn { margin-top: 6px; }

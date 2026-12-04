@@ -405,6 +405,47 @@ def stanowiska():
     log(f"  stanowiska: {len(wyj)} kafli, nowych kafli 10° w tym przebiegu: {nowe}")
 
 
+# ------------------------------------------------------------------ informacje o lotniskach: pasy i częstotliwości (OurAirports)
+def info_lotnisk():
+    """data/mapa/info/XX.json (XX = 2 pierwsze litery ICAO): {ICAO: {"p": [[pas1, pas2, dł_ft, szer_ft, nawierzchnia, kurs1, kurs2, oświetl., lat1, lon1, lat2, lon2]], "c": [[typ, opis, MHz]]}}"""
+    ap = S.get("https://davidmegginson.github.io/ourairports-data/airports.csv", timeout=180).text
+    ident2icao = {}
+    for w in csv.DictReader(io.StringIO(ap)):
+        icao = (w.get("icao_code") or w.get("gps_code") or w.get("ident") or "").strip().upper()
+        if re.fullmatch(r"[A-Z]{4}", icao):
+            ident2icao[w["ident"]] = icao
+    wyn = {}
+    def liczba(x, typ=float):
+        try:
+            return typ(float(x))
+        except (TypeError, ValueError):
+            return None
+    rw = S.get("https://davidmegginson.github.io/ourairports-data/runways.csv", timeout=180).text
+    for w in csv.DictReader(io.StringIO(rw)):
+        icao = ident2icao.get(w.get("airport_ident"))
+        if not icao or w.get("closed") == "1":
+            continue
+        wyn.setdefault(icao, {"p": [], "c": []})["p"].append([
+            w.get("le_ident", ""), w.get("he_ident", ""), liczba(w.get("length_ft"), int), liczba(w.get("width_ft"), int),
+            (w.get("surface") or "")[:12], liczba(w.get("le_heading_degT")), liczba(w.get("he_heading_degT")), 1 if w.get("lighted") == "1" else 0,
+            liczba(w.get("le_latitude_deg")), liczba(w.get("le_longitude_deg")), liczba(w.get("he_latitude_deg")), liczba(w.get("he_longitude_deg"))])
+    fr = S.get("https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv", timeout=180).text
+    for w in csv.DictReader(io.StringIO(fr)):
+        icao = ident2icao.get(w.get("airport_ident"))
+        if not icao:
+            continue
+        wyn.setdefault(icao, {"p": [], "c": []})["c"].append([(w.get("type") or "")[:8], (w.get("description") or "")[:40], liczba(w.get("frequency_mhz"))])
+    kat = os.path.join(OUT, "info")
+    os.makedirs(kat, exist_ok=True)
+    grupy = {}
+    for icao, v in wyn.items():
+        grupy.setdefault(icao[:2], {})[icao] = v
+    for k, v in grupy.items():
+        with open(os.path.join(kat, f"{k}.json"), "w", encoding="utf-8") as f:
+            json.dump(v, f, ensure_ascii=False, separators=(",", ":"))
+    log(f"  info o lotniskach: {len(wyn)} lotnisk, {len(grupy)} plików")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     ok = True
@@ -420,6 +461,10 @@ def main():
         vfr()
     except Exception as e:  # noqa: BLE001
         log(f"  VFR: błąd {e}")
+    try:
+        info_lotnisk()
+    except Exception as e:  # noqa: BLE001
+        log(f"  info o lotniskach: błąd {e}")
     try:
         stanowiska()
     except Exception as e:  # noqa: BLE001

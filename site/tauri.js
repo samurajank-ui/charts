@@ -142,6 +142,27 @@
     h.className = "sekcja";
     h.innerHTML = '<h2><svg class="ik"><use href="#i-pobierz"/></svg>Kraje offline</h2><div id="offline" class="offline"></div>';
     start.insertBefore(h, document.getElementById("sekcja-zrodla"));
+    // tablet / telefon: serwer w sieci domowej
+    const tab = document.createElement("div");
+    tab.className = "sekcja";
+    tab.innerHTML = '<h2><svg class="ik"><use href="#i-radio"/></svg>Tablet / telefon</h2><div id="lan"></div>';
+    start.insertBefore(tab, document.getElementById("sekcja-zrodla"));
+    const lan = document.getElementById("lan");
+    const rysujLan = (st, blad) => {
+      lan.innerHTML = st && st.wl
+        ? `<div class="maly"><span class="ok">● Włączone</span> – na tablecie lub telefonie (w tej samej sieci Wi-Fi) otwórz w przeglądarce:</div>
+           <div class="lan-adres">${esc(st.adres || "http://<adres-komputera>:8411")}</div>
+           <div class="szary maly">Karty, mapa, ruch, trasa i pozycja z X-Plane – jak w aplikacji. Przy pierwszym włączeniu zezwól aplikacji w zaporze Windows (sieci prywatne).</div>
+           <button class="btn" id="lan-wl">Wyłącz</button>`
+        : `<div class="szary maly">Pokaż karty i mapę na tablecie lub telefonie w sieci domowej – np. iPad obok joysticka.</div>
+           ${blad ? `<div class="zle maly">${esc(blad)}</div>` : ""}<button class="btn btn-glowny" id="lan-wl">Włącz</button>`;
+      lan.querySelector("#lan-wl").onclick = () => ustawLan(!(st && st.wl));
+    };
+    const ustawLan = async (v) => {
+      try { const st = await T.core.invoke("lan_ustaw", { wlacz: v }); localStorage.setItem("lan-wl", JSON.stringify(v)); rysujLan(st); }
+      catch (e) { rysujLan(null, String(e)); }
+    };
+    if (JSON.parse(localStorage.getItem("lan-wl") || "false")) ustawLan(true); else rysujLan(null);
     document.getElementById("offline").addEventListener("change", async (e) => {
       if (e.target.id !== "kraj-wybor" || !e.target.value) return;
       const kod = e.target.value, d = S.dostepne[kod] || {};

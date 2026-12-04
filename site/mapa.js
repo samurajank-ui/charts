@@ -10,7 +10,7 @@
   const Z = window.KARTY_ZRODLO || {};
   const dane = Z.dane || ((u) => u);
   const siec = Z.siec || ((u) => u);
-  const wApce = !!window.__TAURI__;
+  const wApce = !!window.__TAURI__ || !!window.KARTY_LAN;
 
   const PODKLADY = {
     icao: { n: "ICAO VFR", gl: "styl-icao.json", o: { maxZoom: 15,
@@ -140,7 +140,7 @@
       const m = L.circleMarker([a[1], a[2]], {
         radius: [7, 5.5, 4, 3][a[3]], weight: 2, bubblingMouseEvents: false, color: a[4] ? "#1f6fd1" : "#6b7785", fillColor: a[4] ? "#3d9bff" : "#c8d0d8", fillOpacity: 0.9,
       });
-      m.on("click", () => pokazLotnisko(a[0]));
+      m.on("click", () => (window.Trasa && window.Trasa.aktywny() ? window.Trasa.dodaj(a[1], a[2]) : pokazLotnisko(a[0])));
       // na mapie tylko kod ICAO; pełna nazwa w dymku po najechaniu, gdy etykiet nie ma
       if (etykiety) m.bindTooltip(esc(a[0]), { permanent: true, direction: "right", className: "mapa-etykieta", offset: [6, 0] });
       else m.bindTooltip(`<b>${esc(a[0])}</b> ${esc(a[5])}${a[4] ? ` · ${a[4]} kart` : ""}`, { direction: "top" });
@@ -591,6 +591,98 @@
       (w && w.czas ? `<div class="mp-kafle-czas">Pogoda z METAR · ${w.czas}</div>` : "");
   }
 
+  // ---------------------------------------------------------------- METAR / TAF po polsku
+  const ZJAW = { DZ: "mżawka", RA: "deszcz", SN: "śnieg", SG: "śnieg ziarnisty", IC: "igły lodowe", PL: "deszcz lodowy", GR: "grad", GS: "krupa",
+    UP: "opad", BR: "zamglenie", FG: "mgła", FU: "dym", VA: "pył wulkaniczny", DU: "pył", SA: "piasek", HZ: "zmętnienie", PO: "wiry pyłowe",
+    SQ: "szkwał", FC: "trąba", SS: "burza piaskowa", DS: "burza pyłowa" };
+  const DESK = { MI: "płytka", PR: "częściowa", BC: "płaty", DR: "zamieć niska", BL: "zamieć wysoka", SH: "przelotny", TS: "burza z", FZ: "marznący" };
+  const CHM = { FEW: "nieliczne", SCT: "rozproszone", BKN: "duże zachmurzenie", OVC: "całkowite zachmurzenie", VV: "widzialność pionowa" };
+  function opisPogody(m, bezNaglowka) {
+    const t = m.replace(/\s+/g, " ").trim().split(" ");
+    const o = [];
+    for (const g of t) {
+      let x;
+      if ((x = g.match(/^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/))) {
+        const k = x[4] === "MPS" ? " m/s" : " kt";
+        o.push(+x[2] === 0 ? "Wiatr: cisza" : `Wiatr: ${x[1] === "VRB" ? "zmienny" : "z " + x[1] + "°"}, ${+x[2]}${k}${x[3] ? ", porywy " + +x[3] + k : ""}`);
+      } else if ((x = g.match(/^(\d{3})V(\d{3})$/))) o.push(`Kierunek wiatru zmienny ${x[1]}°–${x[2]}°`);
+      else if (g === "CAVOK") o.push("CAVOK – widzialność ponad 10 km, brak istotnych chmur i zjawisk");
+      else if (/^\d{4}$/.test(g) && !/^\d{4}\/\d{4}$/.test(g) && o.length < 6) o.push(`Widzialność: ${+g >= 9999 ? "10 km i więcej" : +g >= 1000 ? (+g / 1000).toString().replace(".", ",") + " km" : +g + " m"}`);
+      else if ((x = g.match(/^(P)?(\d+(?:\/\d)?)SM$/))) o.push(`Widzialność: ${x[1] ? "ponad " : ""}${x[2]} mil`);
+      else if ((x = g.match(/^R(\d{2}[LRC]?)\/([PM])?(\d{4})/))) o.push(`RVR pas ${x[1]}: ${x[2] === "P" ? "ponad " : x[2] === "M" ? "poniżej " : ""}${+x[3]} m`);
+      else if ((x = g.match(/^(\+|-|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS)+)$/))) {
+        const zj = x[3].match(/../g).map((z) => ZJAW[z]).join(" i ");
+        o.push(`Zjawisko: ${x[1] === "+" ? "silny " : x[1] === "-" ? "słaby " : x[1] === "VC" ? "w pobliżu: " : ""}${x[2] ? DESK[x[2]] + " " : ""}${zj}`);
+      } else if ((x = g.match(/^(FEW|SCT|BKN|OVC|VV)(\d{3}|\/\/\/)(CB|TCU)?$/)))
+        o.push(`Chmury: ${CHM[x[1]]}${x[2] !== "///" ? " na " + (+x[2] * 100).toLocaleString("pl-PL") + " ft" : ""}${x[3] === "CB" ? " – cumulonimbus (burzowe)" : x[3] === "TCU" ? " – wypiętrzone cumulusy" : ""}`);
+      else if (/^(NSC|NCD|SKC|CLR)$/.test(g)) o.push("Brak istotnych chmur");
+      else if ((x = g.match(/^(M?\d{2})\/(M?\d{2})?$/))) o.push(`Temperatura ${x[1].replace("M", "-")} °C${x[2] ? ", punkt rosy " + x[2].replace("M", "-") + " °C" : ""}`);
+      else if ((x = g.match(/^Q(\d{4})$/))) o.push(`Ciśnienie QNH ${+x[1]} hPa`);
+      else if ((x = g.match(/^A(\d{4})$/))) o.push(`Ciśnienie QNH ${(+x[1] / 100).toFixed(2)} inHg (${Math.round(+x[1] / 100 / 0.02953)} hPa)`);
+      else if (g === "NOSIG") o.push("Bez istotnych zmian w ciągu 2 h");
+      else if (g === "BECMG" || g === "TEMPO") { o.push(g === "BECMG" ? "Prognoza: stopniowa zmiana na:" : "Prognoza: okresowo:"); }
+    }
+    return o;
+  }
+  async function pokazTaf(icao) {
+    const el = $("#mapa-taf"); if (!el) return;
+    let t = "";
+    try { t = (await tekst(siec(`https://aviationweather.gov/api/data/taf?ids=${icao}&format=raw`))).trim(); } catch { /* brak */ }
+    if (wybrane !== icao) return;
+    if (!t) { el.className = "pusty-blok"; el.textContent = "Brak TAF dla tego lotniska."; return; }
+    const linie = t.replace(/\s+/g, " ").replace(/ (FM\d{6}|BECMG|TEMPO|PROB\d{2}(?: TEMPO)?) /g, "\n$1 ").split("\n");
+    el.className = "taf";
+    el.innerHTML = linie.map((l, i) => {
+      const x = l.match(/^(FM(\d{2})(\d{2})(\d{2})|BECMG|TEMPO|PROB\d{2}(?: TEMPO)?)/);
+      const czas = (l.match(/\b(\d{2})(\d{2})\/(\d{2})(\d{2})\b/) || []);
+      const nag = i === 0 ? "Prognoza bazowa" : x ? (x[2] ? `Od ${x[3]}:${x[4]} UTC (dzień ${x[2]})` : x[1].replace("BECMG", "Stopniowa zmiana").replace(/PROB(\d{2}) TEMPO/, "Prawdopodobieństwo $1%, okresowo").replace("TEMPO", "Okresowo").replace(/PROB(\d{2})/, "Prawdopodobieństwo $1%")) : "";
+      const zakres = czas.length ? ` · ${czas[2]}:00 (${czas[1]}.) – ${czas[4]}:00 (${czas[3]}.) UTC` : "";
+      const opis = opisPogody(l).filter((z) => !z.startsWith("Prognoza"));
+      return `<div class="taf-linia"><div class="taf-nag">${esc(nag + zakres)}</div><code>${esc(l)}</code>${opis.length ? `<ul class="pogoda-opis">${opis.map((z) => `<li>${esc(z)}</li>`).join("")}</ul>` : ""}</div>`;
+    }).join("");
+  }
+
+  // ---------------------------------------------------------------- pasy, wiatr na pasach, częstotliwości, ILS
+  const INFO = new Map();
+  const info = (icao) => INFO.get(icao.slice(0, 2)) || INFO.set(icao.slice(0, 2), json(dane(`data/mapa/info/${icao.slice(0, 2)}.json`)).catch(() => ({}))).get(icao.slice(0, 2));
+  const NAWIERZ = { ASP: "asfalt", ASPH: "asfalt", CON: "beton", CONC: "beton", GRS: "trawa", GRASS: "trawa", GRE: "żwir", GRV: "żwir", TURF: "trawa", PEM: "asfalt", DIRT: "ziemia" };
+  async function pokazPasy(icao, w) {
+    const el = $("#mapa-pasy"); if (!el) return;
+    const d = ((await info(icao)) || {})[icao];
+    let ils = [];
+    if (window.Procedury) ils = await window.Procedury.ils(icao).catch(() => []);
+    if (wybrane !== icao) return;
+    if (!d || (!d.p.length && !d.c.length)) { el.innerHTML = ""; return; }
+    const wiatr = w && w.wiatr && w.wiatr.kier !== "VRB" && w.wiatr.v > 0 ? w.wiatr : null;
+    const konce = [];
+    const pasy = d.p.map((p) => {
+      const [i1, i2, dl, sz, naw, h1, h2, sw] = p;
+      const opis = [];
+      for (const [id, h] of [[i1, h1], [i2, h2]]) {
+        if (!id) continue;
+        const kurs = h != null ? h : (parseInt(id) || 0) * 10;
+        const ilsTu = ils.filter((x) => x.pas === id).map((x) => `ILS ${x.id} ${x.mhz.toFixed(2)}`).join(", ");
+        let skl = "";
+        if (wiatr) {
+          const r = ((+wiatr.kier - kurs) * Math.PI) / 180, cz = Math.round(wiatr.v * Math.cos(r)), bo = Math.round(wiatr.v * Math.sin(r));
+          skl = `${cz >= 0 ? "czołowy " + cz : "tylny " + -cz} kt · boczny ${Math.abs(bo)} kt${bo ? (bo > 0 ? " z prawej" : " z lewej") : ""}`;
+          konce.push({ id, cz });
+        }
+        opis.push({ id, skl, ilsTu });
+      }
+      const m = dl ? Math.round(dl * 0.3048) : null;
+      return { naz: [i1, i2].filter(Boolean).join("/"), wym: dl ? `${m.toLocaleString("pl-PL")} × ${sz ? Math.round(sz * 0.3048) : "?"} m` : "",
+        naw: NAWIERZ[(naw || "").toUpperCase()] || (naw || "").toLowerCase(), sw, opis };
+    });
+    const najl = konce.length ? konce.reduce((a, b) => (b.cz > a.cz ? b : a)) : null;
+    const KOL = { TWR: "Wieża", GND: "Ziemia", ATIS: "ATIS", APP: "Zbliżanie", DEP: "Odloty", CTAF: "CTAF", UNIC: "Unicom", AFIS: "AFIS", INFO: "Informacja", RDO: "Radio", CLD: "Delivery", DEL: "Delivery", "A/D": "Zbliżanie/odloty" };
+    el.innerHTML = `<h3><svg class="ik"><use href="#i-mapa"/></svg>Pasy startowe${wiatr ? ` <span class="pill">wiatr ${wiatr.kier}° / ${wiatr.v} kt</span>` : ""}</h3>
+      ${pasy.map((p) => `<div class="mapa-blok pas-blok"><div class="pas-nag"><b>${esc(p.naz)}</b><span>${esc([p.wym, p.naw, p.sw ? "oświetlony" : ""].filter(Boolean).join(" · "))}</span></div>
+        ${p.opis.map((o) => `<div class="pas-koniec ${najl && najl.id === o.id && najl.cz > 0 ? "uzycie" : ""}"><b>${esc(o.id)}</b>${o.skl ? `<span>${esc(o.skl)}</span>` : ""}${o.ilsTu ? `<span class="pas-ils">${esc(o.ilsTu)}</span>` : ""}${najl && najl.id === o.id && najl.cz > 0 ? '<em>w użyciu (wg wiatru)</em>' : ""}</div>`).join("")}</div>`).join("")}
+      ${d.c.length ? `<h3><svg class="ik"><use href="#i-radio"/></svg>Częstotliwości</h3><div class="czest">${d.c.sort((a, b) => a[0].localeCompare(b[0])).map(([t, op, mhz]) =>
+        `<div><b>${mhz ? mhz.toFixed(3) : ""}</b><span>${esc(KOL[t] || t)}${op && op.toUpperCase() !== t ? " – " + esc(op) : ""}</span></div>`).join("")}</div>` : ""}`;
+  }
+
   async function pokazLotnisko(icao, cicho) {
     wybrane = icao;
     const a = IDX && IDX.get(icao);
@@ -606,6 +698,10 @@
       <div id="mapa-pogoda" class="mp-kafle">${kafle(a, null)}</div>
       <div id="mapa-karty-vfr"></div>
       <h3><svg class="ik"><use href="#i-chmura"/></svg>METAR <span id="mapa-metar-zr" class="pill"></span></h3><pre id="mapa-metar" class="mapa-tekst metar">…</pre>
+      <ul id="mapa-metar-opis" class="pogoda-opis"></ul>
+      ${wApce ? '<h3><svg class="ik"><use href="#i-chmura"/></svg>TAF – prognoza</h3><div id="mapa-taf" class="pusty-blok">Wczytywanie…</div>' : ""}
+      <div id="mapa-pasy"></div>
+      <div id="mapa-procedury"></div>
       <h3><svg class="ik"><use href="#i-radio"/></svg>${siecWybor === "BRAK" ? "Sieć wyłączona" : `ATC ${esc(siecWybor)}`}</h3>
       ${siecWybor === "BRAK" ? "" : tu.length ? tu.map((s) => `<div class="mapa-blok">${opisStacji([s])}${tekstStacji(s)}</div>`).join("")
         : '<div class="pusty-blok">Brak aktywnych stanowisk na tym lotnisku.</div>'}
@@ -616,6 +712,11 @@
       $("#mapa-karty-vfr").innerHTML = v.length ? `<h3><svg class="ik"><use href="#i-mapa"/></svg>Karty VFR (kręgi, punkty)</h3>` +
         v.map(([k, i]) => `<a class="mapa-karta" href="#${esc(icao)}/${i}">${esc(k.n)}</a>`).join("") : "";
     }).catch(() => {});
+    if (!cicho || $("#mapa-metar").dataset.icao !== icao) {
+      pokazPasy(icao, null);
+      if (wApce) pokazTaf(icao);
+      if (window.Procedury) window.Procedury.panel(icao, $("#mapa-procedury"));
+    }
     if (cicho && $("#mapa-metar").dataset.icao === icao) return;
     let zr, m = null;
     try {
@@ -628,7 +729,10 @@
     } catch (e) { m = null; zr = "niedostępny"; }
     if (wybrane !== icao) return;
     $("#mapa-metar").textContent = m || "Brak METAR dla tego lotniska.";
-    $("#mapa-pogoda").innerHTML = kafle(a, m ? czytajMetar(m) : null);
+    const mw = m ? czytajMetar(m) : null;
+    $("#mapa-pogoda").innerHTML = kafle(a, mw);
+    $("#mapa-metar-opis").innerHTML = m ? opisPogody(m).map((x) => `<li>${esc(x)}</li>`).join("") : "";
+    pokazPasy(icao, mw);
     $("#mapa-metar").dataset.icao = icao;
     $("#mapa-metar-zr").textContent = zr;
   }
@@ -643,7 +747,7 @@
     mapa.getPane("ruch").appendChild(ruchCanvas);
     mapa.on("move zoom resize viewreset", rysujRuch);
     mapa.on("click", (e) => {
-      if (!warstwyVfr.t || !piloci.length) return;
+      if (!warstwyVfr.t || !piloci.length || (window.Trasa && window.Trasa.aktywny())) return;
       const p = mapa.latLngToContainerPoint(e.latlng);
       let best = null, bd = 14 * 14;
       for (const x of piloci) {
@@ -718,9 +822,9 @@
   };
 })();
 
-// ------------------------------------------------------------ pozycja samolotu z symulatora (tylko w aplikacji)
+// ------------------------------------------------------------ pozycja samolotu z symulatora (aplikacja i tablet w sieci domowej)
 (() => {
-  if (!window.__TAURI__) return;
+  if (!window.__TAURI__ && !window.KARTY_LAN) return;
   const $ = (s) => document.querySelector(s);
   const SAMOLOT = (hdg, r = 34) => `<svg width="${r}" height="${r}" viewBox="0 0 40 40" style="transform:rotate(${hdg}deg)">
     <path d="M20 2 L23 15 L37 22 L37 25 L23 21 L22.5 31 L27 34 L27 36.5 L20 34.5 L13 36.5 L13 34 L17.5 31 L17 21 L3 25 L3 22 L17 15 Z"
@@ -739,6 +843,7 @@
   $("#xp-sledz").checked = sledz;
   $("#xp-sledz").onchange = (e) => { sledz = e.target.checked; LS.set("mapa-sledz", sledz); };
   $("#xp-stan").onclick = async () => {
+    if (!window.KARTY_XPLANE) return;
     const teraz = await window.KARTY_XPLANE();
     const n = prompt("Adres IP komputera z X-Plane 12 (puste = ten komputer).\nW X-Plane włącz: Settings → Network → Accept incoming connections.", teraz || "");
     if (n !== null) await window.KARTY_XPLANE(n);

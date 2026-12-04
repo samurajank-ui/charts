@@ -19,6 +19,8 @@ use serde_json::{json, Value};
 use tauri::{http, AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, Notify};
 
+mod xp;
+
 const STRONA: &str = "https://samurajank-ui.github.io/charts/";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Charty";
 /// jak często sprawdzać stronę (nowy AIRAC pojawia się na niej w ciągu godziny–dwóch)
@@ -72,6 +74,9 @@ struct Stan {
     /// pakiet danych (wydanie „dane”): wersja = SHA-256 zipa, info = {airac, rozmiar, czas}
     #[serde(default)]
     pakiet: String,
+    /// katalog X-Plane ustawiony ręcznie (pusty = wykryty automatycznie)
+    #[serde(default)]
+    xp_sciezka: String,
     #[serde(default)]
     pakiet_info: Value,
 }
@@ -79,6 +84,9 @@ struct Stan {
 struct Apka {
     dir: PathBuf,
     mapa_trwa: std::sync::atomic::AtomicBool,
+    xp_baza: Mutex<Option<Arc<xp::Baza>>>,
+    pozycja: std::sync::Mutex<Value>,
+    lan: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     stan: Mutex<Stan>,
     postep: Mutex<Option<Value>>,
     blad: Mutex<String>,
@@ -441,15 +449,22 @@ async fn xplane(app: AppHandle, a: Arc<Apka>) {
                     let gs = (vx * vx + vz * vz).sqrt() * 1.943_844;
                     ostatni_pakiet = Some(Instant::now());
                     polaczony = true;
-                    let _ = app.emit("pozycja", json!({
+                    let poz = json!({
                         "lat": lat, "lon": lon, "alt": (wys_m * 3.28084).round(), "agl": (agl_m * 3.28084).round(),
                         "hdg": ((kurs % 360.0) + 360.0) % 360.0, "gs": gs.round(), "zrodlo": "X-Plane"
-                    }));
+                    });
+                    if let Ok(mut p) = a.pozycja.lock() {
+                        *p = poz.clone();
+                    }
+                    let _ = app.emit("pozycja", poz);
                 }
                 Ok(Err(_)) => break, // gniazdo zepsute – utwórz nowe
                 _ => {
                     if polaczony && cisza {
                         polaczony = false;
+                        if let Ok(mut p) = a.pozycja.lock() {
+                            *p = Value::Null;
+                        }
                         let _ = app.emit("pozycja", Value::Null);
                     }
                 }
@@ -843,6 +858,148 @@ async fn aktualizuj_teraz(a: State<'_, Arc<Apka>>) -> Result<(), String> {
     Ok(())
 }
 
+// ------------------------------------------------------------------ dane z X-Plane: procedury, ILS, zapis planu .fms
+
+async fn baza_xp(a: &Apka) -> Result<(PathBuf, Arc<xp::Baza>), String> {
+    let kat = xp::katalog(&a.stan.lock().await.xp_sciezka).ok_or("Nie znaleziono X-Plane – podaj jego folder w ustawieniach (przycisk X-Plane na mapie)")?;
+    if let Some(b) = a.xp_baza.lock().await.clone() {
+        return Ok((kat, b));
+    }
+    let k2 = kat.clone();
+    let b = Arc::new(tauri::async_runtime::spawn_blocking(move || xp::wczytaj(&k2)).await.map_err(|e| e.to_string())??);
+    *a.xp_baza.lock().await = Some(b.clone());
+    Ok((kat, b))
+}
+
+#[tauri::command]
+async fn xp_info(a: State<'_, Arc<Apka>>) -> Result<Value, String> {
+    let s = a.stan.lock().await.xp_sciezka.clone();
+    let kat = xp::katalog(&s);
+    Ok(json!({"katalog": kat.map(|k| k.to_string_lossy().to_string()), "reczny": s}))
+}
+
+#[tauri::command]
+async fn xp_katalog(a: State<'_, Arc<Apka>>, sciezka: String) -> Result<Value, String> {
+    a.stan.lock().await.xp_sciezka = sciezka.trim().to_string();
+    *a.xp_baza.lock().await = None;
+    a.zapisz_stan().await;
+    xp_info(a).await
+}
+
+#[tauri::command]
+async fn xp_procedury(a: State<'_, Arc<Apka>>, icao: String) -> Result<Value, String> {
+    let icao = icao.to_uppercase();
+    if icao.len() != 4 || !icao.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("zły kod lotniska".into());
+    }
+    let (kat, b) = baza_xp(&a).await?;
+    let b2 = b.clone();
+    let i2 = icao.clone();
+    let mut v = tauri::async_runtime::spawn_blocking(move || xp::procedury(&kat, &b2, &i2)).await.map_err(|e| e.to_string())??;
+    v["ils"] = json!(b.ils.get(&icao).cloned().unwrap_or_default().into_iter()
+        .map(|(pas, id, mhz, kurs)| json!({"pas": pas, "id": id, "mhz": mhz, "kurs": kurs})).collect::<Vec<_>>());
+    Ok(v)
+}
+
+/// zapis planu do X-Plane: <X-Plane>/Output/FMS plans/<nazwa>.fms
+#[tauri::command]
+async fn xp_zapisz_fms(a: State<'_, Arc<Apka>>, nazwa: String, tresc: String) -> Result<String, String> {
+    let kat = xp::katalog(&a.stan.lock().await.xp_sciezka).ok_or("Nie znaleziono X-Plane")?;
+    let n: String = nazwa.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(40).collect();
+    let dir = kat.join("Output").join("FMS plans");
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| e.to_string())?;
+    let plik = dir.join(format!("{}.fms", if n.is_empty() { "CHARTY" } else { &n }));
+    tokio::fs::write(&plik, tresc.replace('\n', "\r\n")).await.map_err(|e| e.to_string())?;
+    Ok(plik.to_string_lossy().to_string())
+}
+
+// ------------------------------------------------------------------ tablet / telefon: serwer w sieci domowej (karty i mapa w przeglądarce)
+
+const PORT_LAN: u16 = 8411;
+
+fn adres_lokalny() -> Option<String> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("8.8.8.8:80").ok()?;
+    Some(s.local_addr().ok()?.ip().to_string())
+}
+
+async fn obsluz_lan(app: AppHandle, a: Arc<Apka>, mut s: tokio::net::TcpStream) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut buf = vec![0u8; 16384];
+    let mut n = 0;
+    while n < buf.len() {
+        match tokio::time::timeout(Duration::from_secs(10), s.read(&mut buf[n..])).await {
+            Ok(Ok(0)) | Err(_) | Ok(Err(_)) => break,
+            Ok(Ok(k)) => {
+                n += k;
+                if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+        }
+    }
+    let nag = String::from_utf8_lossy(&buf[..n]).to_string();
+    let mut cz = nag.lines().next().unwrap_or("").split_whitespace();
+    let (metoda, cel) = (cz.next().unwrap_or(""), cz.next().unwrap_or("/"));
+    let (kod, typ, tresc): (u16, String, Vec<u8>) = if metoda != "GET" {
+        (405, "text/plain".into(), b"tylko GET".to_vec())
+    } else {
+        let (sciezka, zap) = cel.trim_start_matches('/').split_once('?').unwrap_or((cel.trim_start_matches('/'), ""));
+        let sciezka = percent_decode_str(sciezka).decode_utf8_lossy().to_string();
+        if sciezka == "pozycja" {
+            let p = a.pozycja.lock().map(|p| p.clone()).unwrap_or(Value::Null);
+            (200, "application/json".into(), serde_json::to_vec(&p).unwrap_or_default())
+        } else if sciezka.starts_with("data/") || ["pdf", "siec", "kafel", "aip-linki.json"].contains(&sciezka.as_str()) {
+            let uri = format!("http://lan/{}{}{}", sciezka, if zap.is_empty() { "" } else { "?" }, zap);
+            match http::Request::builder().uri(uri).body(Vec::new()) {
+                Ok(req) => {
+                    let r = obsluz(&a, req).await;
+                    let t = r.headers().get("Content-Type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
+                    (r.status().as_u16(), t, r.into_body())
+                }
+                Err(_) => (400, "text/plain".into(), Vec::new()),
+            }
+        } else {
+            let plik = if sciezka.is_empty() { "index.html".to_string() } else { sciezka.clone() };
+            match app.asset_resolver().get(plik.clone()) {
+                Some(asset) => {
+                    let mut b = asset.bytes().to_vec();
+                    if plik == "index.html" {
+                        let t = String::from_utf8_lossy(&b).replace("<script src=\"tauri.js\"></script>", "<script>window.KARTY_LAN=1</script><script src=\"lan.js\"></script><script src=\"tauri.js\"></script>");
+                        b = t.into_bytes();
+                    }
+                    (200, asset.mime_type().to_string(), b)
+                }
+                None => (404, "text/plain".into(), b"nie ma".to_vec()),
+            }
+        }
+    };
+    let odp = format!("HTTP/1.1 {kod} OK\r\nContent-Type: {typ}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", tresc.len());
+    let _ = s.write_all(odp.as_bytes()).await;
+    let _ = s.write_all(&tresc).await;
+    let _ = s.shutdown().await;
+}
+
+#[tauri::command]
+async fn lan_ustaw(app: AppHandle, a: State<'_, Arc<Apka>>, wlacz: bool) -> Result<Value, String> {
+    let a = a.inner().clone();
+    if let Some(h) = a.lan.lock().map_err(|e| e.to_string())?.take() {
+        h.abort();
+    }
+    if wlacz {
+        let l = tokio::net::TcpListener::bind(("0.0.0.0", PORT_LAN)).await.map_err(|e| format!("nie da się otworzyć portu {PORT_LAN}: {e}"))?;
+        let (app2, a2) = (app.clone(), a.clone());
+        let h = tauri::async_runtime::spawn(async move {
+            while let Ok((s, _)) = l.accept().await {
+                tauri::async_runtime::spawn(obsluz_lan(app2.clone(), a2.clone(), s));
+            }
+        });
+        *a.lan.lock().map_err(|e| e.to_string())? = Some(h);
+        return Ok(json!({"wl": true, "adres": adres_lokalny().map(|ip| format!("http://{ip}:{PORT_LAN}"))}));
+    }
+    Ok(json!({"wl": false}))
+}
+
 /// okno zawsze na wierzchu (nad X-Plane i innymi programami)
 #[tauri::command]
 fn zawsze_na_wierzchu(app: AppHandle, wlacz: bool) -> Result<(), String> {
@@ -940,13 +1097,17 @@ pub fn run() {
                 klient,
                 budzik: Notify::new(),
                 mapa_trwa: std::sync::atomic::AtomicBool::new(false),
+                xp_baza: Mutex::new(None),
+                pozycja: std::sync::Mutex::new(Value::Null),
+                lan: std::sync::Mutex::new(None),
             });
             app.manage(a.clone());
             tauri::async_runtime::spawn(petla(app.handle().clone(), a.clone()));
             tauri::async_runtime::spawn(xplane(app.handle().clone(), a));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj, mapa_pobierz, mapa_rozmiar, mapa_usun, zawsze_na_wierzchu])
+        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj, mapa_pobierz, mapa_rozmiar, mapa_usun, zawsze_na_wierzchu,
+            xp_info, xp_katalog, xp_procedury, xp_zapisz_fms, lan_ustaw])
         .run(tauri::generate_context!())
         .expect("nie udało się uruchomić aplikacji");
 }

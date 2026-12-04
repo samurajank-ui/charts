@@ -39,6 +39,7 @@
       airac: p.airac || "", czas: liczba(p.time_generated) || Math.floor(Date.now() / 1000), typ: (o.aircraft && o.aircraft.icaocode) || "",
       rej: (o.aircraft && o.aircraft.reg) || "", czasLotu: liczba(t.est_time_enroute), odlot: liczba(t.sched_out), sid, star,
       paliwo: o.fuel ? liczba(o.fuel.plan_ramp) : null, jedn: (p.units || "kgs"), pkt,
+      pdf: o.files && o.files.directory && o.files.pdf && o.files.pdf.link ? o.files.directory + o.files.pdf.link : "",
     };
   }
   async function pobierz(ident, info) {
@@ -57,6 +58,15 @@
       if (!o) throw new Error(`HTTP ${r.status}`);
       if (o.fetch && o.fetch.status && !/success/i.test(o.fetch.status)) throw new Error(o.fetch.status);
       const pl = zOfp(o);
+      // pełny OFP (HTML z SimBrief) – osobno, ostatnie 10 planów
+      if (o.text && o.text.plan_html) {
+        try {
+          localStorage.setItem("ofp-" + pl.id, o.text.plan_html);
+          const lista = [pl.id, ...LS.get("ofp-lista", []).filter((x) => x !== pl.id)];
+          for (const st of lista.slice(10)) localStorage.removeItem("ofp-" + st);
+          LS.set("ofp-lista", lista.slice(0, 10));
+        } catch { /* brak miejsca */ }
+      }
       if (!pl.z || !pl.cel) throw new Error("plan bez lotnisk");
       const nowy = !plany.some((x) => x.id === pl.id);
       plany = [pl, ...plany.filter((x) => x.id !== pl.id)].slice(0, MAKS);
@@ -207,6 +217,8 @@
           <pre class="mapa-tekst pl-trasa">${esc(a.trasa)}</pre>
           <div class="la-akcje"><a class="btn btn-glowny" href="#mapa" data-mapa="${esc(a.id)}"><svg class="ik"><use href="#i-mapa"/></svg><span>Pokaż trasę na mapie</span></a>
             <button class="btn" data-przypnij="${esc(a.id)}"><svg class="ik"><use href="#i-gwiazda"/></svg><span>Przypnij karty ponownie</span></button>
+            ${localStorage.getItem("ofp-" + a.id) ? `<button class="btn" data-ofp="${esc(a.id)}"><svg class="ik"><use href="#i-otworz"/></svg><span>OFP</span></button>` : ""}
+            ${a.pdf ? `<a class="btn" href="${esc(a.pdf)}" target="_blank" rel="noopener"><span>OFP w PDF ↗</span></a>` : ""}
             <button class="btn pl-zdejmij" data-zdejmij="1"><svg class="ik"><use href="#i-x"/></svg><span>Usuń z mapy (zostaje w historii)</span></button></div>
         </section>` : ""}
         <div class="loty-kolumny">
@@ -240,9 +252,10 @@
     const w = $("#loty-widok"); if (!w || w.dataset.gotowe) return;
     w.dataset.gotowe = "1";
     w.addEventListener("click", async (e) => {
-      const b = e.target.closest("[data-usun],[data-mapa],[data-przypnij],[data-zdejmij],#loty-pobierz,tr[data-id]");
+      const b = e.target.closest("[data-usun],[data-mapa],[data-przypnij],[data-zdejmij],[data-ofp],#loty-pobierz,tr[data-id]");
       if (!b) return;
       if (b.dataset.zdejmij) { zdejmijZMapy(); return; }
+      if (b.dataset.ofp) { pokazOfp(b.dataset.ofp); return; }
       if (b.id === "loty-pobierz") { b.disabled = true; await pobierz($("#loty-user").value, $("#loty-info")); b.disabled = false; return; }
       if (b.dataset.usun) {
         e.stopPropagation();
@@ -300,6 +313,19 @@
 
   function ustawAktywny(id, dopasuj) { aktywny = id; zapisz(); odswiezWszystko(dopasuj); }
   function odswiezWszystko(dopasuj) { rysujPanel(); rysujStartLot(); if (!$("#loty-widok").hidden) rysujLoty(); rysujTrase(dopasuj); }
+
+  // pełny OFP z SimBrief w okienku (HTML w ramce bez skryptów)
+  function pokazOfp(id) {
+    const html = localStorage.getItem("ofp-" + id); if (!html) return;
+    const d = document.createElement("div");
+    d.id = "ofp-okno";
+    d.innerHTML = `<div class="ofp-ramka"><div class="ofp-nag"><b>OFP – ${esc((plany.find((x) => x.id === id) || {}).cs || "")}</b><button class="btn btn-ikona" title="Zamknij"><svg class="ik"><use href="#i-x"/></svg></button></div><iframe sandbox="" title="OFP"></iframe></div>`;
+    d.querySelector("iframe").srcdoc = `<!DOCTYPE html><meta charset="utf-8"><style>body{background:#fff;color:#111;font:13px/1.35 Consolas,monospace;margin:16px}pre{font:13px/1.35 Consolas,monospace;white-space:pre}</style>${html}`;
+    const zamknij = () => d.remove();
+    d.querySelector("button").onclick = zamknij;
+    d.addEventListener("click", (e) => { if (e.target === d) zamknij(); });
+    document.body.appendChild(d);
+  }
 
   // zdjęcie trasy z mapy – lot zostaje w historii (można go przywrócić z „Lotów”)
   function zdejmijZMapy() { aktywny = null; zapisz(); odswiezWszystko(); }

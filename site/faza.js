@@ -5,7 +5,7 @@
 //  zniżanie do celu    → STAR lotniska docelowego
 //  podejście           → podejście na planowany pas
 (() => {
-  if (!window.__TAURI__) return;
+  if (!window.__TAURI__ && !window.KARTY_LAN) return;
   const $ = (s) => document.querySelector(s);
   const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
   const dane = (window.KARTY_ZRODLO && window.KARTY_ZRODLO.dane) || ((u) => u);

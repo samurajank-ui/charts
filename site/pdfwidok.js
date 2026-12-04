@@ -3,7 +3,7 @@
 // Notatki są zapisane względem strony (0..1), więc zostają na miejscu przy przybliżaniu i przewijaniu.
 // Na stronie internetowej nieaktywne – tam zostaje zwykły podgląd PDF w ramce.
 (() => {
-  if (!window.__TAURI__ || !window.pdfjsLib) return;
+  if ((!window.__TAURI__ && !window.KARTY_LAN) || !window.pdfjsLib) return;
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdfjs/pdf.worker.min.js";
   const $ = (s) => document.querySelector(s);
   const MAX_STRON = 12;
