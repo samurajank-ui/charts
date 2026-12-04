@@ -37,6 +37,26 @@
   setTimeout(sprawdzAktualizacje, 8000);
   setInterval(sprawdzAktualizacje, 6 * 3600 * 1000);
 
+  // ---------------------------------------------------------------- pinezka: okno zawsze na wierzchu
+  document.addEventListener("DOMContentLoaded", () => {
+    const akcje = document.querySelector(".top-akcje");
+    if (!akcje) return;
+    const b = document.createElement("button");
+    b.id = "pinezka"; b.className = "btn btn-ikona"; b.type = "button";
+    b.innerHTML = '<svg class="ik" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 3v2H6v-2l4-3z"/><path d="M12 14v7"/></svg>';
+    let wl = JSON.parse(localStorage.getItem("na-wierzchu") || "false");
+    const ustaw = async (v) => {
+      try { await T.core.invoke("zawsze_na_wierzchu", { wlacz: v }); } catch (e) { console.warn(e); return; }
+      wl = v; localStorage.setItem("na-wierzchu", JSON.stringify(v));
+      b.classList.toggle("wl", v);
+      b.title = v ? "Okno zawsze na wierzchu – kliknij, aby wyłączyć (P)" : "Przypnij okno nad X-Plane i innymi programami (P)";
+    };
+    b.onclick = () => ustaw(!wl);
+    document.addEventListener("keydown", (e) => { if (!e.target.matches("input, select") && e.key.toLowerCase() === "p" && !e.ctrlKey) ustaw(!wl); });
+    akcje.prepend(b);
+    ustaw(wl);
+  });
+
   window.KARTY_XPLANE = (adres) => T.core.invoke("xplane_adres", { adres: adres ?? null });
 
   // linki zewnętrzne otwieraj w przeglądarce systemowej

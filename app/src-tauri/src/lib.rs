@@ -843,6 +843,13 @@ async fn aktualizuj_teraz(a: State<'_, Arc<Apka>>) -> Result<(), String> {
     Ok(())
 }
 
+/// okno zawsze na wierzchu (nad X-Plane i innymi programami)
+#[tauri::command]
+fn zawsze_na_wierzchu(app: AppHandle, wlacz: bool) -> Result<(), String> {
+    let okno = app.get_webview_window("main").ok_or("brak okna")?;
+    okno.set_always_on_top(wlacz).map_err(|e| e.to_string())
+}
+
 // ------------------------------------------------------------------ aktualizacja aplikacji (wydanie „aplikacja” na GitHubie)
 
 const WYDANIE_APLIKACJI: &str = "https://api.github.com/repos/samurajank-ui/charts/releases/tags/aplikacja";
@@ -939,7 +946,7 @@ pub fn run() {
             tauri::async_runtime::spawn(xplane(app.handle().clone(), a));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj, mapa_pobierz, mapa_rozmiar, mapa_usun])
+        .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj, mapa_pobierz, mapa_rozmiar, mapa_usun, zawsze_na_wierzchu])
         .run(tauri::generate_context!())
         .expect("nie udało się uruchomić aplikacji");
 }

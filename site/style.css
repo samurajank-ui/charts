@@ -485,3 +485,7 @@ body.widok-lotow #loty-przycisk { background: rgba(212,17,154,.12); border-color
 .pilot-trasa { margin: 6px 0 4px; font: 700 14px var(--mono); }
 .pilot-dane { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
 .pilot-dane span { font: 600 11.5px var(--mono); padding: 2px 7px; border-radius: 6px; background: #f0f3f6; border: 1px solid #dde3ea; color: #223; }
+
+/* pinezka – okno zawsze na wierzchu */
+#pinezka.wl { color: #ffcf5c; border-color: rgba(255,207,92,.55); background: rgba(255,207,92,.12); }
+#pinezka.wl .ik { transform: rotate(-30deg); fill: currentColor; }
