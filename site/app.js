@@ -175,7 +175,7 @@ function rysujListe() {
     <li class="k ${k.u === aktUrl ? "akt" : ""}" data-i="${k.i}" style="--kol:${KAT[k.c].kol}">
       <div class="t">${k.p && k.p.length ? `<div class="proc">${procHtml(k.p, f)}</div>` : ""}
         <div class="nazwa ${k.p && k.p.length ? "druga" : ""}" title="${esc(k.o || k.n)}">${esc(k.n)}</div>
-        <div class="pod"><span class="znacznik">${KAT[k.c].n.toUpperCase()}</span>${k.k ? `<span>${esc(k.k)}</span>` : ""}
+        <div class="pod"><span class="znacznik">${KAT[k.c].n.toUpperCase()}</span>${window.PDFWIDOK && window.PDFWIDOK.maNotatki(k.u) ? '<span class="ma-notatki" title="Karta z Twoimi notatkami">✎ notatki</span>' : ""}${k.k ? `<span>${esc(k.k)}</span>` : ""}
         ${(k.r || []).map((r) => `<span class="rw">${esc(r)}</span>`).join("")}</div></div>
       <button class="pin ${piny.includes(k.u) ? "on" : ""}" data-pin="${k.i}" title="Przypnij">★</button>
     </li>`).join("")).join("");
@@ -215,14 +215,16 @@ function przypnij(k) {
 // ---------------- podgląd
 function zamknijPodglad() {
   aktUrl = null; document.body.classList.remove("karta");
+  if (window.PDFWIDOK) window.PDFWIDOK.ukryj();
   $("#pasek").hidden = true; $("#pdf").hidden = true; $("#pdf").removeAttribute("src"); $("#pdf").dataset.u = "";
   $("#pusto").hidden = false; $("#powitanie").hidden = !!apt; $("#wybierz").hidden = !apt;
 }
 function pokazKarte(k, hash = true) {
   aktUrl = k.u;
   $("#pasek").hidden = false; $("#pusto").hidden = true;
-  const ifr = $("#pdf"); ifr.hidden = false;
-  if (ifr.dataset.u !== k.u) { ifr.src = ZRODLO.pdf(k, apt) + "#view=FitH"; ifr.dataset.u = k.u; }
+  const ifr = $("#pdf");
+  if (window.PDFWIDOK) { ifr.hidden = true; window.PDFWIDOK.pokaz(ZRODLO.pdf(k, apt), k); }   // aplikacja: podgląd z rysowaniem
+  else { ifr.hidden = false; if (ifr.dataset.u !== k.u) { ifr.src = ZRODLO.pdf(k, apt) + "#view=FitH"; ifr.dataset.u = k.u; } }
   $("#k-nazwa").textContent = k.p && k.p.length ? `${k.p.join(" · ")} — ${k.n}` : k.n;
   $("#k-kod").textContent = [KAT[k.c].n, k.k].filter(Boolean).join(" · ");
   $("#otworz").href = k.u;
