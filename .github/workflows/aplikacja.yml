@@ -86,6 +86,11 @@ jobs:
           body: |
             Najnowsza wersja aplikacji Charty na Windows (budowana automatycznie).
             Pobierz plik `Charty-setup.exe` i uruchom. Aplikacja sama sprawdza i instaluje nowe wersje. Tylko do symulacji lotu.
+
+            **Download:** `Charty-setup.exe` – free Windows app with aeronautical charts and a VFR map for flight simulators.
+
+            Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+            Privacy policy: [PRIVACY.md](https://github.com/samurajank-ui/charts/blob/main/PRIVACY.md) · License: MIT
           make_latest: true
           files: |
             wydanie/*.exe
