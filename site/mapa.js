@@ -900,7 +900,11 @@
     if (sledz) {
       // przesuwaj mapę dopiero, gdy samolot zbliża się do krawędzi (a nie przy każdym pakiecie)
       const r = m.getSize(), pt = m.latLngToContainerPoint([p.lat, p.lon]);
-      if (pt.x < r.x * 0.3 || pt.x > r.x * 0.7 || pt.y < r.y * 0.3 || pt.y > r.y * 0.7) m.panTo([p.lat, p.lon], { animate: false });
+      if (pt.x < r.x * 0.25 || pt.x > r.x * 0.75 || pt.y < r.y * 0.25 || pt.y > r.y * 0.75) {
+        // środek mapy przed samolotem (w kierunku lotu) – samolot ma przed sobą więcej miejsca, więc mapa przesuwa się rzadziej
+        const a = p.hdg * Math.PI / 180, k = p.gs > 40 ? Math.min(r.x, r.y) * 0.22 : 0;
+        m.panTo(m.containerPointToLatLng([pt.x + Math.sin(a) * k, pt.y - Math.cos(a) * k]), { animate: false });
+      }
     }
   }
   window.addEventListener("pozycja", (e) => {
