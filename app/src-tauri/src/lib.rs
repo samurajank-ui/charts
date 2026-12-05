@@ -1124,6 +1124,14 @@ async fn aktualizacja_instaluj(app: AppHandle, a: State<'_, Arc<Apka>>, url: Str
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // tylko jedno okno aplikacji: ponowne uruchomienie (np. ze skrótu) pokazuje to, które już działa
+        .plugin(tauri_plugin_single_instance::init(|app, _argumenty, _katalog| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .register_asynchronous_uri_scheme_protocol("karty", |ctx, req, odp| {
             let app = ctx.app_handle().clone();
