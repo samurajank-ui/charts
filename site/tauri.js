@@ -19,23 +19,36 @@
     window.dispatchEvent(new CustomEvent("pozycja", { detail: ev.payload }));
   });
   // ---------------------------------------------------------------- aktualizacja aplikacji
-  async function sprawdzAktualizacje() {
-    let w; try { w = await T.core.invoke("aktualizacja_sprawdz"); } catch { return; }
-    if (!w || !w.jest || document.getElementById("aktualizacja")) return;
+  // Nowa wersja pobiera się sama w tle i instaluje po cichu przy zamknięciu aplikacji.
+  // Nie trzeba niczego odinstalowywać ani pobierać ręcznie.
+  window.KARTY_WERSJA = { stan: "sprawdzam" };
+  const wersjaZmiana = () => window.dispatchEvent(new Event("karty-wersja"));
+  let pobrana = null;
+  async function sprawdzAktualizacje(reczne) {
+    window.KARTY_WERSJA = Object.assign({}, window.KARTY_WERSJA, { stan: "sprawdzam" }); wersjaZmiana();
+    let w; try { w = await T.core.invoke("aktualizacja_sprawdz"); }
+    catch (e) { window.KARTY_WERSJA = Object.assign({}, window.KARTY_WERSJA, { stan: "blad", blad: String(e) }); wersjaZmiana(); return; }
+    window.KARTY_WERSJA = { obecna: w.obecna, nowa: w.nowa, stan: w.jest ? "pobieram" : "aktualna" }; wersjaZmiana();
+    if (!w.jest) return;
+    try { if (pobrana !== w.nowa) { await T.core.invoke("aktualizacja_pobierz", { url: w.url, sha256: w.sha256 || "" }); pobrana = w.nowa; } }
+    catch (e) { window.KARTY_WERSJA.stan = "blad"; window.KARTY_WERSJA.blad = String(e); wersjaZmiana(); return; }
+    window.KARTY_WERSJA.stan = "gotowa"; wersjaZmiana();
+    if (document.getElementById("aktualizacja") || (window.POZYCJA && !reczne)) return;   // w trakcie lotu bez okienek
     const d = document.createElement("div");
     d.id = "aktualizacja";
-    d.innerHTML = `<div><b>Dostępna nowa wersja ${w.nowa}</b><span>Masz ${w.obecna}. Instalacja zajmie chwilę, aplikacja uruchomi się ponownie.</span></div>
-      <button class="btn btn-glowny" id="akt-tak">Zainstaluj teraz</button><button class="btn" id="akt-nie">Później</button>`;
+    d.innerHTML = `<div><b>Nowa wersja ${w.nowa} jest gotowa</b><span>Zainstaluje się sama po zamknięciu aplikacji. Możesz też zainstalować ją teraz – aplikacja uruchomi się ponownie.</span></div>
+      <button class="btn btn-glowny" id="akt-tak">Zainstaluj teraz</button><button class="btn" id="akt-nie">OK</button>`;
     document.body.appendChild(d);
     d.querySelector("#akt-nie").onclick = () => d.remove();
     d.querySelector("#akt-tak").onclick = async (e) => {
-      e.target.disabled = true; e.target.textContent = "Pobieranie…";
+      e.target.disabled = true; e.target.textContent = "Instaluję…";
       try { await T.core.invoke("aktualizacja_instaluj", { url: w.url, sha256: w.sha256 || "" }); }
       catch (err) { e.target.disabled = false; e.target.textContent = "Spróbuj ponownie"; d.querySelector("span").textContent = "Błąd: " + err; }
     };
   }
+  window.KARTY_SPRAWDZ_WERSJE = () => sprawdzAktualizacje(true);
   setTimeout(sprawdzAktualizacje, 8000);
-  setInterval(sprawdzAktualizacje, 6 * 3600 * 1000);
+  setInterval(sprawdzAktualizacje, 3600 * 1000);
 
   // ---------------------------------------------------------------- pinezka: okno zawsze na wierzchu
   document.addEventListener("DOMContentLoaded", () => {
@@ -147,6 +160,24 @@
     tab.className = "sekcja";
     tab.innerHTML = '<h2><svg class="ik"><use href="#i-radio"/></svg>Tablet / telefon</h2><div id="lan"></div>';
     start.insertBefore(tab, document.getElementById("sekcja-zrodla"));
+    // wersja aplikacji
+    const wer = document.createElement("div");
+    wer.className = "sekcja";
+    wer.innerHTML = '<h2><svg class="ik"><use href="#i-pobierz"/></svg>Aplikacja</h2><div id="wersja" class="maly"></div>';
+    start.insertBefore(wer, document.getElementById("sekcja-zrodla"));
+    const rysujWersje = () => {
+      const W = window.KARTY_WERSJA || {}, el = document.getElementById("wersja");
+      const opis = { sprawdzam: "sprawdzam aktualizacje…", aktualna: '<span class="ok">✓ najnowsza wersja</span>',
+        pobieram: `pobieram wersję ${esc(W.nowa)}…`, gotowa: `<span class="ok">wersja ${esc(W.nowa)} pobrana</span> – zainstaluje się sama po zamknięciu aplikacji`,
+        blad: `<span class="zle">nie udało się sprawdzić aktualizacji</span>` }[W.stan] || "";
+      el.innerHTML = `Wersja ${esc(W.obecna || "…")} · ${opis}<br>
+        <button class="btn" id="wersja-sprawdz" ${W.stan === "sprawdzam" || W.stan === "pobieram" ? "disabled" : ""}>Sprawdź aktualizacje</button>
+        ${W.stan === "gotowa" ? '<button class="btn btn-glowny" id="wersja-teraz">Zainstaluj teraz</button>' : ""}`;
+      el.querySelector("#wersja-sprawdz").onclick = () => window.KARTY_SPRAWDZ_WERSJE();
+      const t = el.querySelector("#wersja-teraz");
+      if (t) t.onclick = () => { const a = document.getElementById("akt-tak"); if (a) a.click(); else window.KARTY_SPRAWDZ_WERSJE().then(() => { const b = document.getElementById("akt-tak"); if (b) b.click(); }); };
+    };
+    window.addEventListener("karty-wersja", rysujWersje); rysujWersje();
     const lan = document.getElementById("lan");
     const rysujLan = (st, blad) => {
       lan.innerHTML = st && st.wl

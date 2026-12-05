@@ -87,6 +87,8 @@ struct Apka {
     xp_baza: Mutex<Option<Arc<xp::Baza>>>,
     pozycja: std::sync::Mutex<Value>,
     lan: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// pobrany instalator nowej wersji (adres, plik) – instaluje się po cichu przy zamknięciu aplikacji
+    aktualizacja: std::sync::Mutex<Option<(String, PathBuf)>>,
     stan: Mutex<Stan>,
     postep: Mutex<Option<Value>>,
     blad: Mutex<String>,
@@ -1079,21 +1081,42 @@ async fn aktualizacja_sprawdz(app: AppHandle, a: State<'_, Arc<Apka>>) -> Result
     Ok(json!({"obecna": obecna, "jest": false}))
 }
 
-/// pobiera instalator, sprawdza sumę SHA-256 i uruchamia go (tryb z paskiem postępu), po czym zamyka aplikację
+/// pobiera instalator w tle i sprawdza sumę SHA-256; gotowy plik zostaje zapamiętany
+/// (zainstaluje się sam przy zamknięciu aplikacji albo od razu po kliknięciu „Zainstaluj teraz”)
 #[tauri::command]
-async fn aktualizacja_instaluj(app: AppHandle, a: State<'_, Arc<Apka>>, url: String, sha256: String) -> Result<(), String> {
+async fn aktualizacja_pobierz(a: State<'_, Arc<Apka>>, url: String, sha256: String) -> Result<(), String> {
+    pobierz_instalator(&a, &url, &sha256).await.map(|_| ())
+}
+
+async fn pobierz_instalator(a: &Apka, url: &str, sha256: &str) -> Result<PathBuf, String> {
     use sha2::{Digest, Sha256};
     if !url.starts_with("https://github.com/samurajank-ui/charts/releases/download/") {
         return Err("niedozwolony adres".into());
     }
-    let dane = a.pobierz(&url, Duration::from_secs(900)).await?;
+    if let Some((u, p)) = a.aktualizacja.lock().map_err(|e| e.to_string())?.clone() {
+        if u == url && p.exists() {
+            return Ok(p);
+        }
+    }
+    let dane = a.pobierz(url, Duration::from_secs(900)).await?;
     let suma = format!("{:x}", Sha256::digest(&dane));
     if !sha256.is_empty() && suma != sha256.to_lowercase() {
         return Err("suma kontrolna pobranego pliku się nie zgadza – przerwano".into());
     }
     let plik = std::env::temp_dir().join("Charty-aktualizacja.exe");
     tokio::fs::write(&plik, &dane).await.map_err(|e| e.to_string())?;
+    *a.aktualizacja.lock().map_err(|e| e.to_string())? = Some((url.to_string(), plik.clone()));
+    Ok(plik)
+}
+
+/// instaluje od razu (okno z paskiem postępu) i uruchamia aplikację ponownie
+#[tauri::command]
+async fn aktualizacja_instaluj(app: AppHandle, a: State<'_, Arc<Apka>>, url: String, sha256: String) -> Result<(), String> {
+    let plik = pobierz_instalator(&a, &url, &sha256).await?;
     std::process::Command::new(&plik).args(["/P", "/R"]).spawn().map_err(|e| e.to_string())?;
+    if let Ok(mut g) = a.aktualizacja.lock() {
+        *g = None; // już uruchomiony – nie instaluj drugi raz przy zamykaniu
+    }
     app.exit(0);
     Ok(())
 }
@@ -1131,6 +1154,7 @@ pub fn run() {
                 xp_baza: Mutex::new(None),
                 pozycja: std::sync::Mutex::new(Value::Null),
                 lan: std::sync::Mutex::new(None),
+                aktualizacja: std::sync::Mutex::new(None),
             });
             app.manage(a.clone());
             tauri::async_runtime::spawn(petla(app.handle().clone(), a.clone()));
@@ -1138,7 +1162,18 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![stan_offline, kraj_dodaj, kraj_usun, aktualizuj_teraz, xplane_adres, aktualizacja_sprawdz, aktualizacja_instaluj, mapa_pobierz, mapa_rozmiar, mapa_usun, zawsze_na_wierzchu,
-            xp_info, xp_katalog, xp_procedury, xp_zapisz_fms, lan_ustaw])
-        .run(tauri::generate_context!())
-        .expect("nie udało się uruchomić aplikacji");
+            xp_info, xp_katalog, xp_procedury, xp_zapisz_fms, lan_ustaw, aktualizacja_pobierz])
+        .build(tauri::generate_context!())
+        .expect("nie udało się uruchomić aplikacji")
+        .run(|app, ev| {
+            if let tauri::RunEvent::Exit = ev {
+                // nowa wersja pobrana wcześniej → cicha instalacja po zamknięciu (bez okien, bez ponownego uruchamiania)
+                let gotowa = app.try_state::<Arc<Apka>>().and_then(|a| a.aktualizacja.lock().ok().and_then(|g| g.clone()));
+                if let Some((_, plik)) = gotowa {
+                    if plik.exists() {
+                        let _ = std::process::Command::new(&plik).arg("/S").spawn();
+                    }
+                }
+            }
+        });
 }
