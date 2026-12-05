@@ -40,3 +40,21 @@ cd site && python -m http.server 8000             # http://localhost:8000
 ## Dodawanie kraju
 Dopisz wpis do `scripts/zrodla.json` (`start` = strona eAIP z listą wydań lub stroną startową wydania,
 `prefiksy` = prefiksy ICAO). Crawler sam znajduje aktualne wydanie, strony AD 2 i linki do PDF.
+
+## Code signing policy / Podpisywanie kodu
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Committers and approvers:** [samurajank-ui](https://github.com/samurajank-ui) (repository owner)
+- **Build:** every Windows installer is built from this repository by GitHub Actions (`.github/workflows/aplikacja.yml`)
+  and signed only after it has been built there – no locally built binaries are signed.
+
+## Privacy policy / Prywatność
+
+This program will not transfer any information to other networked systems unless specifically requested by the user
+or the person installing or operating it. The app downloads charts, maps, weather and network data (VATSIM / IVAO)
+from public servers and checks GitHub for new versions; it sends no personal data, telemetry or analytics.
+Your SimBrief username is sent only to SimBrief, and only when you fetch a flight plan.
+
+Aplikacja nie wysyła żadnych danych osobowych ani statystyk. Pobiera tylko karty, mapy, pogodę i dane sieci VATSIM/IVAO
+oraz sprawdza na GitHubie, czy jest nowa wersja. Nazwa użytkownika SimBrief trafia wyłącznie do SimBrief.
