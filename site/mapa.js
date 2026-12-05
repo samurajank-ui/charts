@@ -864,7 +864,11 @@
     <label title="Mapa podąża za samolotem"><input type="checkbox" id="xp-sledz"> śledź</label>`;
   document.getElementById("mapa-xp-miejsce").appendChild(box);
   $("#xp-sledz").checked = sledz;
-  $("#xp-sledz").onchange = (e) => { sledz = e.target.checked; LS.set("mapa-sledz", sledz); };
+  $("#xp-sledz").onchange = (e) => {
+    sledz = e.target.checked; LS.set("mapa-sledz", sledz);
+    const m = mapaGlowna(), p = window.POZYCJA;
+    if (sledz && m && p) m.panTo([p.lat, p.lon], { animate: false });
+  };
   $("#xp-stan").onclick = async () => {
     if (!window.KARTY_XPLANE) return;
     const teraz = await window.KARTY_XPLANE();
@@ -874,20 +878,37 @@
 
   function mapaGlowna() { const el = document.getElementById("mapa"); return el && el._leaflet_id ? window.__mapaLeaflet : null; }
 
-  window.addEventListener("pozycja", (e) => {
-    const p = e.detail;
+  // Oszczędnie: mapa przerysowuje się tylko wtedy, gdy trzeba – nie zabieramy karty graficznej symulatorowi.
+  let tekst = "", ostHdg = null, ostCzas = 0;
+  function pokaz(p) {
     const st = $("#xp-stan");
     if (!p) {
-      st.textContent = "X-Plane: brak połączenia"; st.classList.remove("ok");
-      const m = mapaGlowna(); if (m && znacznik) { m.removeLayer(znacznik); znacznik = null; }
+      if (tekst !== "-") { tekst = "-"; st.textContent = "X-Plane: brak połączenia"; st.classList.remove("ok"); }
+      const m = mapaGlowna(); if (m && znacznik) { m.removeLayer(znacznik); znacznik = null; ostHdg = null; }
       return;
     }
-    st.textContent = `GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`; st.classList.add("ok");
+    const t = `GS ${p.gs} kt · ${p.alt} ft · HDG ${String(Math.round(p.hdg)).padStart(3, "0")}`;
+    if (t !== tekst) { tekst = t; st.textContent = t; st.classList.add("ok"); }
     const m = mapaGlowna();
-    if (m) {
-      if (!znacznik) znacznik = L.marker([p.lat, p.lon], { icon: ikona(p.hdg, 34), zIndexOffset: 2000, interactive: false }).addTo(m);
-      else { znacznik.setLatLng([p.lat, p.lon]); znacznik.setIcon(ikona(p.hdg, 34)); }
-      if (sledz && !document.getElementById("mapa-widok").hidden) m.panTo([p.lat, p.lon], { animate: false });
+    if (!m || document.getElementById("mapa-widok").hidden) return;
+    if (!znacznik) { znacznik = L.marker([p.lat, p.lon], { icon: ikona(p.hdg, 34), zIndexOffset: 2000, interactive: false }).addTo(m); ostHdg = p.hdg; }
+    else {
+      znacznik.setLatLng([p.lat, p.lon]);
+      const dh = Math.abs(((p.hdg - ostHdg + 540) % 360) - 180);
+      if (dh >= 3) { const el = znacznik.getElement(); const svg = el && el.querySelector("svg"); if (svg) svg.style.transform = `rotate(${p.hdg}deg)`; ostHdg = p.hdg; }
     }
+    if (sledz) {
+      // przesuwaj mapę dopiero, gdy samolot zbliża się do krawędzi (a nie przy każdym pakiecie)
+      const r = m.getSize(), pt = m.latLngToContainerPoint([p.lat, p.lon]);
+      if (pt.x < r.x * 0.3 || pt.x > r.x * 0.7 || pt.y < r.y * 0.3 || pt.y > r.y * 0.7) m.panTo([p.lat, p.lon], { animate: false });
+    }
+  }
+  window.addEventListener("pozycja", (e) => {
+    if (document.hidden) return;                       // okno zminimalizowane – nic nie rysujemy
+    const teraz = Date.now();
+    if (e.detail && teraz - ostCzas < 450) return;     // najwyżej ~2 odświeżenia na sekundę
+    ostCzas = teraz;
+    pokaz(e.detail);
   });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pokaz(window.POZYCJA); });
 })();

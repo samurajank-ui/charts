@@ -13,7 +13,7 @@
   const NAZWY = { ziemia: "Na ziemi", odlot: "Odlot", przelot: "Przelot", dolot: "Dolot", podejscie: "Podejście" };
 
   let wlaczone = LS.get("auto-karty", false);
-  let LOT = null, faza = null, kandydat = null, odKiedy = 0, ostatnie = null, poprzAlt = null, vs = 0, startowe = null;
+  let LOT = null, faza = null, kandydat = null, odKiedy = 0, ostatnie = null, poprzAlt = null, vs = 0, startowe = null, ostObl = 0;
 
   // przycisk na pasku karty
   const btn = document.createElement("button");
@@ -99,6 +99,8 @@
     const p = e.detail;
     if (!p) return;
     const teraz = Date.now();
+    if (teraz - ostObl < 2000) return;                 // faza lotu nie zmienia się szybciej – liczymy co 2 s
+    ostObl = teraz;
     if (poprzAlt) { const dt = (teraz - poprzAlt.t) / 60000; if (dt > 0.02) { vs = vs * 0.7 + ((p.alt - poprzAlt.alt) / dt) * 0.3; poprzAlt = { alt: p.alt, t: teraz }; } }
     else poprzAlt = { alt: p.alt, t: teraz };
     if (!wlaczone) return;

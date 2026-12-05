@@ -187,8 +187,24 @@ impl Apka {
 
 // ------------------------------------------------------------------ aktualizacja w tle
 
+/// X-Plane właśnie wysyła pozycję = ktoś leci; wtedy nie obciążamy komputera pobieraniem i rozpakowywaniem
+fn w_locie(a: &Apka) -> bool {
+    a.pozycja.lock().map(|p| !p.is_null()).unwrap_or(false)
+}
+
 async fn petla(app: AppHandle, a: Arc<Apka>) {
+    // chwila na połączenie z X-Plane, zanim zaczniemy cokolwiek pobierać
+    let mut reczne = tokio::time::timeout(Duration::from_secs(20), a.budzik.notified()).await.is_ok();
     loop {
+        if !reczne && w_locie(&a) {
+            // w trakcie lotu odkładamy automatyczne aktualizacje (ręczne „Aktualizuj teraz” działa zawsze)
+            tokio::select! {
+                _ = a.budzik.notified() => { reczne = true; }
+                _ = tokio::time::sleep(Duration::from_secs(120)) => {}
+            }
+            continue;
+        }
+        reczne = false;
         let czekaj = match runda(&app, &a).await {
             Ok(()) => CO_ILE,
             Err(e) => {
@@ -199,7 +215,7 @@ async fn petla(app: AppHandle, a: Arc<Apka>) {
         *a.postep.lock().await = None;
         a.oglos(&app).await;
         tokio::select! {
-            _ = a.budzik.notified() => {}
+            _ = a.budzik.notified() => { reczne = true; }
             _ = tokio::time::sleep(czekaj) => {}
         }
     }
@@ -411,7 +427,7 @@ async fn sprzataj(a: &Apka) {
 
 // ------------------------------------------------------------------ X-Plane 12: pozycja samolotu (UDP, RPOS)
 
-/// Prosi X-Plane o pakiety RPOS (10 na sekundę) i przekazuje pozycję do interfejsu jako zdarzenie "pozycja".
+/// Prosi X-Plane o pakiety RPOS (4 na sekundę – wystarczy dla mapy i nie obciąża symulatora) i przekazuje pozycję do interfejsu jako zdarzenie "pozycja".
 /// X-Plane: Ustawienia → Sieć → "Accept incoming connections" (port 49000).
 async fn xplane(app: AppHandle, a: Arc<Apka>) {
     use tokio::net::UdpSocket;
@@ -435,7 +451,7 @@ async fn xplane(app: AppHandle, a: Arc<Apka>) {
                     let h = a.stan.lock().await.xplane.trim().to_string();
                     if h.is_empty() { "127.0.0.1".to_string() } else { h }
                 };
-                let _ = sock.send_to(b"RPOS\x0010\x00", (host.as_str(), 49000)).await;
+                let _ = sock.send_to(b"RPOS\x004\x00", (host.as_str(), 49000)).await;
                 ostatnia_prosba = Instant::now();
             }
             match tokio::time::timeout(Duration::from_millis(1000), sock.recv_from(&mut bufor)).await {
@@ -508,13 +524,25 @@ async fn pakiet(app: &AppHandle, a: &Apka) -> Result<bool, String> {
     }
     let cel = a.dir.join("dane");
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        // zapisujemy tylko pliki, które się zmieniły (spis sum CRC w dane/.crc.json) – mniej zapisu na dysk
+        // i mniej pracy dla antywirusa, który skanuje każdy nowy plik
+        let spis_plik = cel.join(".crc.json");
+        let stary: std::collections::HashMap<String, u32> =
+            std::fs::read(&spis_plik).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut nowy = std::collections::HashMap::new();
         let mut arch = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|e| e.to_string())?;
         for i in 0..arch.len() {
             let mut plik = arch.by_index(i).map_err(|e| e.to_string())?;
             let Some(sc) = plik.enclosed_name() else { continue };
-            let wy = cel.join(sc);
+            let wy = cel.join(&sc);
             if plik.is_dir() {
                 let _ = std::fs::create_dir_all(&wy);
+                continue;
+            }
+            let klucz = sc.to_string_lossy().replace('\\', "/");
+            let crc = plik.crc32();
+            nowy.insert(klucz.clone(), crc);
+            if stary.get(&klucz) == Some(&crc) && wy.exists() {
                 continue;
             }
             if let Some(d) = wy.parent() {
@@ -525,6 +553,9 @@ async fn pakiet(app: &AppHandle, a: &Apka) -> Result<bool, String> {
             std::io::copy(&mut plik, &mut f).map_err(|e| e.to_string())?;
             drop(f);
             std::fs::rename(&tmp, &wy).map_err(|e| e.to_string())?;
+        }
+        if let Ok(b) = serde_json::to_vec(&nowy) {
+            let _ = std::fs::write(&spis_plik, b);
         }
         Ok(())
     })
